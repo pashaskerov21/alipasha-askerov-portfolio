@@ -7,10 +7,14 @@ import type { WorkEraInfo, WorkItem, WorkShots } from "@/types/work";
 
 const dir = "/projects/v2/shots";
 /** Pick which captures exist and are worth showing for a slug. */
+/** Freshly captured at 2160 × 1350 (cookie banners and widgets removed); a new name so the image cache can't serve the old file. */
+const HD_SHOTS = new Set(["safaroff", "pdp", "nca", "mcgf", "marsoverseas"]);
 const shots = (slug: string, ...parts: "d1"[]): WorkShots =>
-  Object.fromEntries(parts.map((p) => [p, `${dir}/${slug}-${p}.webp`])) as WorkShots;
+  Object.fromEntries(parts.map((p) => [p, `${dir}/${slug}-${p === "d1" && HD_SHOTS.has(slug) ? "hd" : p}.webp`])) as WorkShots;
 
-const LATIF = { name: "Lətif Kərim", role: "Design Team Lead" };
+const LEGACY_SHOTS = new Set(["inaye", "lucky", "sevgile", "amal", "meladora"]);
+
+const LATIF ={ name: "Lətif Kərim", role: "Design Team Lead" };
 const SANAN = { name: "Sənan Tağıyev", role: "Senior Backend Developer" };
 const MIKAYIL = { name: "Mikayıl Kərimov", role: "Project Manager" };
 const ULDUZ = { name: "Ulduz Quliyeva", role: "Backend Developer" };
@@ -80,7 +84,7 @@ const WorkData: WorkItem[] = [
     ],
     links: [{ label: "Live", href: "https://artificial-intelligence-center-webs.vercel.app/" }],
     status: "live",
-    shots: { d1: `${dir}/aic-d1.webp` },
+    shots: { d1: `${dir}/aic-d.webp` },
   },
   {
     slug: "ekspertiza",
@@ -244,7 +248,8 @@ const WorkData: WorkItem[] = [
     summary: `${kind} — ${role.toLowerCase()}.`,
     links: href ? [{ label: href.includes("netlify") || href.includes("vercel") ? "Staging" : "Live", href }] : [],
     status: !href ? "offline" : href.includes("netlify") || href.includes("vercel") ? "staging" : "live",
-    shots: shots(slug, ...parts),
+    // these use their older screenshots, under a new name so the image cache can't serve the previous file
+    shots: LEGACY_SHOTS.has(slug) ? { d1: `${dir}/${slug}-legacy.webp` } : shots(slug, ...parts),
     note: slug === "geoenjenerik" ? "2 versions" : undefined,
   })),
 
