@@ -1,18 +1,23 @@
 import s from "./stage.module.css";
 import { NAV } from "@/components/header/data";
 
-/** Stand-in page with every section, so headers can be tried with real scrolling and active states. */
-export default function Stage({ name, children }: { name: string; children: React.ReactNode }) {
+/**
+ * Stand-in page with every section, so headers and heroes can be tried with real
+ * scrolling and active states. Pass `hero` to replace the stand-in hero (it must be a section#index).
+ */
+export default function Stage({ name, hero, children }: { name: string; hero?: React.ReactNode; children?: React.ReactNode }) {
   const [first, last] = name.toUpperCase().split(" ");
   return (
     <>
       {children}
       <main className={s.main}>
-        <section id="index" className={s.hero}>
-          <p className={s.kicker}>00 — Index · stand-in hero</p>
-          <h1 className={s.name}>{first}<br />{last}</h1>
-          <p className={s.lede}>Software Engineer building AI-powered web apps.</p>
-        </section>
+        {hero ?? (
+          <section id="index" className={s.hero}>
+            <p className={s.kicker}>00 — Index · stand-in hero</p>
+            <h1 className={s.name}>{first}<br />{last}</h1>
+            <p className={s.lede}>Software Engineer building AI-powered web apps.</p>
+          </section>
+        )}
         {NAV.map((it, k) => (
           <section key={it.id} id={it.id} className={s.sec}>
             <p className={s.kicker}>{it.n} — {it.label}</p>

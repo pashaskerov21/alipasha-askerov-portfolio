@@ -20,6 +20,11 @@ export default function Home() {
           Lab → 01 HUD / Header
         </Link>
       </p>
+      <p>
+        <Link href="/lab/hero" style={{ borderBottom: "1px solid var(--signal)" }}>
+          Lab → 02 Hero
+        </Link>
+      </p>
     </main>
   );
 }

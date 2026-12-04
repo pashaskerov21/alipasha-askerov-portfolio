@@ -23,7 +23,7 @@ npm run lint    # eslint
 
 ```
 src/app/          routes (layout.tsx, page.tsx, globals.css); src/app/lab/* = section prototypes
-src/components/   preloader/ (chosen boot sequence: three.js sphere + canvas flight)
+src/components/   chosen sections: preloader/ (boot), header/ (HUD + mobile pipeline menu), hero/ (name → project sphere)
 src/data/         content source of truth: Information.ts, Projects.ts (41), Skills.ts
 src/types/        data types
 public/projects/  project screenshots      public/skills/  tech logos

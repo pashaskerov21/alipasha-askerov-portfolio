@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import s from "./compare.module.css";
-import Frame from "./Frame";
+import s from "../_ui/compare.module.css";
+import Frame from "../_ui/Frame";
 import { VARIANTS } from "./_variants/meta";
 
 export const metadata: Metadata = { title: "Lab — 01 HUD / Header", robots: { index: false } };

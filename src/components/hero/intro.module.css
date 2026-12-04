@@ -1,0 +1,20 @@
+/* Initial (pre-intro) states shared by the hero variants. useIntro animates them in. */
+.intro [data-in] { opacity: 0; }
+.intro [data-char] { transform: translateY(110%); }
+.intro [data-draw] { transform: scaleX(0); transform-origin: 0 50%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro [data-in] { opacity: 1; }
+  .intro [data-char] { transform: none; }
+  .intro [data-draw] { transform: none; }
+}
+
+/* screen-reader-only text, for heroes whose name is drawn in a canvas */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

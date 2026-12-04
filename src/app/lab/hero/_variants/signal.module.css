@@ -1,0 +1,56 @@
+/* B — Signal */
+.root {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: calc(48px + 26px) 28px 30px;
+  overflow: hidden;
+}
+.top, .spec dt, .ch {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.top { display: grid; grid-template-columns: 1fr auto 1fr; }
+.top > :last-child { text-align: right; color: var(--fg); }
+.mid { color: var(--fg); }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--signal); margin-right: 6px; vertical-align: 1px; }
+
+.name {
+  font-weight: 800;
+  font-size: min(17.2vw, 27svh);
+  line-height: 0.8;
+  letter-spacing: -0.055em;
+  margin-top: auto;
+}
+.l1 { margin-left: -0.05em; }
+.l2 { text-align: right; margin-right: -0.04em; }
+
+.scope { position: relative; display: block; height: 68px; margin: 0.02em 0 0.06em; }
+.scope canvas { display: block; width: 100%; height: 100%; }
+.ch { position: absolute; left: 0; top: -2px; font-weight: 400; }
+
+.bottom { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr); gap: 28px; align-items: end; padding-top: 18px; border-top: 1px solid var(--line); }
+.tagline { font-size: clamp(19px, 1.7vw, 26px); line-height: 1.25; letter-spacing: -0.02em; max-width: 24ch; }
+.tagline span { color: var(--dim); }
+.spec { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.spec dt { margin-bottom: 8px; }
+.spec dd { font-size: 14px; line-height: 1.4; }
+
+@media (max-width: 899px) {
+  .root { padding: calc(52px + 20px) 18px 26px; gap: 24px; }
+  .top { grid-template-columns: 1fr auto; font-size: 10px; }
+  .mid { display: none; }
+  .name { font-size: 18vw; margin-top: 12svh; }
+  .scope { height: 58px; }
+  .ch { font-size: 9px; }
+  .bottom { grid-template-columns: 1fr; gap: 22px; }
+  .tagline { font-size: 21px; }
+  .spec { grid-template-columns: 1fr 1fr; gap: 16px 14px; }
+  .spec dd { font-size: 13px; }
+}

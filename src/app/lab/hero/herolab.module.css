@@ -1,0 +1,33 @@
+/* Lab-only replay controls. */
+.lab {
+  position: fixed;
+  z-index: 40; /* under the header and its menu card */
+  right: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lab button {
+  height: 34px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: var(--dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lab button:hover { color: var(--fg); }
+.lab button + button { border-left: 1px solid var(--line); }
+
+@media (max-width: 899px) {
+  .lab { right: 10px; opacity: 0.75; }
+  .lab button { height: 30px; padding: 0 10px; font-size: 9px; }
+}

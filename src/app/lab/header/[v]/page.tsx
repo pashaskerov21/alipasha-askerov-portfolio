@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PersonalInformationData as info } from "@/data";
-import Stage from "../_shared/Stage";
+import Stage from "../../_ui/Stage";
 import type { HeaderProps } from "@/components/header/data";
 import { VARIANTS, type VariantKey } from "../_variants/meta";
 import Telemetry from "../_variants/Telemetry";
