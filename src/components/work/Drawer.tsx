@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { WorkItem } from "@/types/work";
 import { ERAS, EKSPERTIZA_RATIO, gsap, useGSAP, reduced, unit, Mark, Shot, Status, Links } from "./kit";
+import { lockScroll, unlockScroll } from "@/components/site/scroll";
 import Workflow from "./Workflow";
 import Trace from "./Trace";
 import s from "./drawer.module.css";
@@ -19,14 +20,12 @@ export default function Drawer({ w, onClose }: { w: WorkItem | null; onClose: ()
   useEffect(() => {
     if (!open) return;
     back.current = document.activeElement as HTMLElement;
-    const html = document.documentElement;
-    const prev = html.style.overflow;
-    html.style.overflow = "hidden";
+    lockScroll("drawer");
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("keydown", onKey);
     root.current?.querySelector<HTMLElement>("[data-panel]")?.focus({ preventScroll: true });
     return () => {
-      html.style.overflow = prev;
+      unlockScroll("drawer");
       removeEventListener("keydown", onKey);
       back.current?.focus?.({ preventScroll: true });
     };
@@ -56,7 +55,7 @@ export default function Drawer({ w, onClose }: { w: WorkItem | null; onClose: ()
           <button type="button" className={s.close} onClick={onClose} aria-label="Close file"><i /></button>
         </header>
 
-        <div className={s.body}>
+        <div className={s.body} data-lenis-prevent>
           <p className={s.kicker} data-in>{w.kind} — {w.role}</p>
           <h3 id="file-title" className={s.title} data-in>{w.title}{w.note && <em>{w.note}</em>}</h3>
           {w.client && <p className={s.client} data-in>{w.client}</p>}

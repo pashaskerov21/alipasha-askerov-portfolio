@@ -1,0 +1,58 @@
+/* Page scrollbar: a hairline with an orange square. Above the header (50), under the file drawer (60). */
+.track {
+  position: fixed;
+  z-index: 55;
+  top: 64px;
+  bottom: 18px;
+  right: 3px;
+  width: 20px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.track[data-empty="true"] { display: none; }
+.track::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 9px;
+  width: 1px;
+  background: var(--line);
+}
+
+.thumb {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  width: 12px;
+  height: 12px;
+  background: var(--signal);
+  transition: scale 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s;
+}
+.track:hover .thumb,
+.track[data-drag="true"] .thumb { scale: 1.35; box-shadow: 0 0 0 5px rgb(255 77 0 / 0.16); }
+
+.read {
+  position: absolute;
+  right: calc(100% + 14px);
+  top: 50%;
+  translate: 0 -50%;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.track:hover .read,
+.track[data-drag="true"] .read { opacity: 1; }
+
+/* phones: an indicator only, nothing to grab */
+@media (hover: none) {
+  .track { pointer-events: none; width: 12px; right: 1px; }
+  .track::before { right: 5px; }
+  .thumb { right: 0; width: 8px; height: 8px; }
+  .read { display: none; }
+}

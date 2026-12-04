@@ -73,7 +73,7 @@ export default function Header({ cv, socials }: HeaderProps) {
       <button type="button" className={s.scrim} data-open={open} aria-hidden tabIndex={-1} onClick={() => setOpen(false)} />
       <div id="site-menu" className={s.sheet} data-open={open} inert={!open}>
         <div className={s.panel}>
-          <div className={s.panelIn}>
+          <div className={s.panelIn} data-lenis-prevent>
             <ol className={s.stages}>
               {ALL.map((it, i) => {
                 const state = i < cur ? "done" : i === cur ? "now" : "next";

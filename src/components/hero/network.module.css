@@ -1,0 +1,10 @@
+/* behind the particle field; dims a little once the archive stage takes over (--a is set by the hero) */
+.net {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  opacity: calc(0.4 + var(--a, 1) * 0.6);
+}

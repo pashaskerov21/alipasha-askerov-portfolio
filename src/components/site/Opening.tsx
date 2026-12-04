@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { lockScroll, unlockScroll } from "./scroll";
 import Preloader, { type PreloaderData } from "@/components/preloader/Preloader";
 import Hero from "@/components/hero/Hero";
 import type { HeroData } from "@/components/hero/intro";
@@ -15,6 +16,15 @@ export default function Opening({ hero, boot }: { hero: HeroData; boot: Preloade
   const [phase, setPhase] = useState<Phase>("loading");
   const reveal = useCallback(() => setPhase((p) => (p === "loading" ? "reveal" : p)), []);
   const done = useCallback(() => setPhase("done"), []);
+
+  // the page does not scroll while the preloader is on; it opens when the preloader closes
+  useEffect(() => {
+    lockScroll("boot");
+    return () => unlockScroll("boot");
+  }, []);
+  useEffect(() => {
+    if (phase === "done") unlockScroll("boot");
+  }, [phase]);
 
   return (
     <>

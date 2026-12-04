@@ -4,6 +4,9 @@ import { FONT_CLASSES, TITLE_FONTS, TEXT_FONTS, MONO_FONTS } from "@/components/
 import Header from "@/components/header/Header";
 import { NAV } from "@/components/header/data";
 import Opening from "@/components/site/Opening";
+import SmoothScroll from "@/components/site/SmoothScroll";
+import Scrollbar from "@/components/site/Scrollbar";
+import Cursor from "@/components/site/Cursor";
 import Work from "@/components/work/Work";
 import Pending from "@/components/site/Pending";
 import type { HeroData } from "@/components/hero/intro";
@@ -30,6 +33,9 @@ export default function Home() {
 
   return (
     <FontLab classes={FONT_CLASSES} title={TITLE_FONTS} text={TEXT_FONTS} mono={MONO_FONTS}>
+      <SmoothScroll />
+      <Scrollbar />
+      <Cursor />
       <Header
         name={info.author_name}
         cv={info.cv}

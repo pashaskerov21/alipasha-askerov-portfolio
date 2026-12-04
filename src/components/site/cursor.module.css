@@ -1,0 +1,44 @@
+/* Above everything, including the preloader (100) and the font panel (80). Hidden until the first pointer move. */
+.cur {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 200;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.cur[data-on="true"] { opacity: 1; }
+
+/* difference blend: the hairlines stay visible on dark and on light screenshots alike */
+.h, .v { position: absolute; background: #fff; mix-blend-mode: difference; transition: scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.h { left: -14px; top: 0; width: 28px; height: 1px; }
+.v { left: 0; top: -14px; width: 1px; height: 28px; }
+.cur[data-hot="true"] .h, .cur[data-hot="true"] .v { scale: 0.45; }
+.cur[data-down="true"] .h, .cur[data-down="true"] .v { scale: 1.5; }
+
+.box {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--signal);
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity 0.25s, scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.cur[data-hot="true"] .box { opacity: 1; scale: 1; }
+.cur[data-down="true"] .box { scale: 0.8; }
+
+.rd {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  white-space: nowrap;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg);
+}

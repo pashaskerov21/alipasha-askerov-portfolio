@@ -1,9 +1,12 @@
 import { ALL } from "./data";
+import { lockScroll, unlockScroll, scrollToElement } from "@/components/site/scroll";
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 
 export function scrollToId(id: string) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+  const el = document.getElementById(id);
+  if (reduce) el?.scrollIntoView({ behavior: "auto" });
+  else scrollToElement(el);
 }
 
 /** The section crossing the middle of the viewport. */
@@ -59,18 +62,17 @@ export function useMenu(desktopFrom = 900) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
-    const html = document.documentElement;
-    html.style.overflow = "hidden";
+    lockScroll("menu");
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     const onResize = () => { if (innerWidth >= desktopFrom) setOpen(false); };
     addEventListener("keydown", onKey);
     addEventListener("resize", onResize);
-    return () => { html.style.overflow = ""; removeEventListener("keydown", onKey); removeEventListener("resize", onResize); };
+    return () => { unlockScroll("menu"); removeEventListener("keydown", onKey); removeEventListener("resize", onResize); };
   }, [open, desktopFrom]);
 
   /** Close the menu and travel to a section. */
   const go = useCallback((id: string) => {
-    document.documentElement.style.overflow = "";
+    unlockScroll("menu");
     setOpen(false);
     scrollToId(id);
   }, []);

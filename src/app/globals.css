@@ -17,6 +17,17 @@
 
 html {
   color-scheme: dark;
+  /* the native scrollbar is replaced by <Scrollbar /> */
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
+
+/* set by the scroll lock (boot, file drawer, mobile menu) */
+html.scroll-locked {
+  overflow: hidden;
 }
 
 body {
@@ -26,6 +37,12 @@ body {
   font-family: var(--font-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* the crosshair replaces the system cursor once it is live (fine pointers only) */
+html.has-cursor,
+html.has-cursor * {
+  cursor: none !important;
 }
 
 a {

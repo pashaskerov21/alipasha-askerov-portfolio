@@ -6,6 +6,7 @@ import s from "./hero.module.css";
 import i from "./intro.module.css";
 import { reducedMotion, useIntro, type HeroProps } from "./intro";
 import { latentArchiveEngine } from "./engine";
+import Network from "./Network";
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -80,6 +81,7 @@ export default function Hero({ data, play }: HeroProps) {
   return (
     <section id="index" ref={root} className={`${s.root} ${i.intro}`}>
       <div className={s.sticky}>
+        <Network />
         <canvas ref={cv} className={s.canvas} aria-hidden />
         <h1 className={i.sr}>{data.first} {data.last} — {data.role}</h1>
 

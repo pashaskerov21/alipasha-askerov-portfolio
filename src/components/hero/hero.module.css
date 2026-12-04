@@ -28,7 +28,7 @@
 
 /* name stage */
 .layerA { opacity: var(--a); translate: 0 calc((1 - var(--a)) * 24px); }
-.tagline { font-size: clamp(20px, 1.8vw, 28px); line-height: 1.22; letter-spacing: -0.02em; margin-bottom: 22px; }
+.tagline { font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: clamp(20px, 1.8vw, 28px); line-height: 1.22; letter-spacing: calc(-0.02em * var(--track-k, 1)); margin-bottom: 22px; }
 .tagline span { color: var(--dim); }
 .rule { display: block; height: 1px; background: var(--line); }
 .spec { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; padding-top: 16px; }
@@ -50,7 +50,7 @@
 }
 .root[data-archive="true"] .layerB { pointer-events: auto; }
 .kicker { color: var(--signal); }
-.big { margin-top: 14px; font-size: clamp(40px, 4.6vw, 76px); font-weight: 700; letter-spacing: -0.045em; line-height: 0.95; }
+.big { margin-top: 14px; font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: clamp(40px, 4.6vw, 76px); font-weight: 700; letter-spacing: calc(-0.045em * var(--track-k, 1)); line-height: 0.95; }
 .mix { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 20px; }
 .mix b { color: var(--fg); font-weight: 400; }
 .enter { display: inline-flex; gap: 10px; margin-top: 28px; padding-bottom: 6px; color: var(--fg); border-bottom: 1px solid var(--signal); }
@@ -74,7 +74,7 @@
 .tag[data-flip="true"] .label { left: auto; right: 26px; padding: 0 12px 0 0; border-left: 0; border-right: 1px solid var(--signal); text-align: right; }
 @keyframes read { from { opacity: 0; translate: 0 6px; } }
 .unit { color: var(--signal); white-space: nowrap; }
-.label b { font-size: 18px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
+.label b { font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: 18px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
 
 @media (max-width: 899px) {
   .root { height: 240svh; }
