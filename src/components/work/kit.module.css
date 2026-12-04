@@ -1,0 +1,115 @@
+/* Shared pieces of the Work variants. */
+
+.shot {
+  position: relative;
+  overflow: hidden;
+  background: #171715;
+  isolation: isolate;
+}
+.img {
+  object-fit: cover;
+  object-position: top center;
+  filter: grayscale(1) brightness(0.8);
+  transform: scale(1.001);
+  transition: filter 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* graphite wash over the monochrome, lifted when the shot is on */
+.shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(14 14 12 / 0.05), rgb(14 14 12 / 0.45));
+  mix-blend-mode: multiply;
+  transition: opacity 0.7s;
+  pointer-events: none;
+}
+.shot[data-on] .img { filter: none; transform: scale(1.025); }
+.shot[data-on]::after { opacity: 0; }
+
+.hud {
+  position: absolute;
+  z-index: 2;
+  inset: 10px 12px auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+/* crop marks in the four corners */
+.crop {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  --c: rgb(232 230 225 / 0.55);
+  background:
+    linear-gradient(var(--c), var(--c)) 0 0 / 10px 1px, linear-gradient(var(--c), var(--c)) 0 0 / 1px 10px,
+    linear-gradient(var(--c), var(--c)) 100% 0 / 10px 1px, linear-gradient(var(--c), var(--c)) 100% 0 / 1px 10px,
+    linear-gradient(var(--c), var(--c)) 0 100% / 10px 1px, linear-gradient(var(--c), var(--c)) 0 100% / 1px 10px,
+    linear-gradient(var(--c), var(--c)) 100% 100% / 10px 1px, linear-gradient(var(--c), var(--c)) 100% 100% / 1px 10px;
+  background-repeat: no-repeat;
+}
+.shot[data-on] .crop { --c: var(--signal); }
+
+.mark {
+  display: block;
+  background: currentColor;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.status i { width: 6px; height: 6px; border: 1px solid currentColor; }
+.status[data-s="live"] i, .status[data-s="store"] i { background: var(--signal); border-color: var(--signal); }
+.status[data-s="internal"] i { background: var(--fg); border-color: var(--fg); }
+.status[data-s="offline"] i { border-style: dashed; }
+
+.links { display: inline-flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.links a { color: var(--fg); border-bottom: 1px solid var(--line); padding-bottom: 3px; transition: border-color 0.3s, color 0.3s; }
+.links a:hover { border-color: var(--signal); color: var(--signal); }
+.links em { font-style: normal; color: var(--dim); }
+
+/* any ancestor with .hot lights its shots on hover / keyboard focus */
+.hot:hover .img, .hot:focus-visible .img { filter: none; transform: scale(1.025); }
+.hot:hover .shot::after, .hot:focus-visible .shot::after { opacity: 0; }
+.hot:hover .crop, .hot:focus-visible .crop { --c: var(--signal); }
+
+/* a container marked [data-live] (e.g. the case file in view) shows its shots in colour */
+[data-live] .img { filter: none; }
+[data-live] .shot::after { opacity: 0; }
+[data-live] .crop { --c: var(--signal); }
+
+/* ── letter rise (see Rise in kit.tsx) ── */
+.rise { display: inline; }
+.word { display: inline-block; white-space: nowrap; }
+.mask {
+  display: inline-block;
+  vertical-align: top;
+  overflow: hidden;
+  /* room past the line box so nothing is clipped; cancelled out by the negative margins */
+  padding-top: 0.12em;
+  margin-top: -0.12em;
+  margin-bottom: -0.24em;
+}
+.gl { position: relative; display: block; padding-bottom: 0.24em; will-change: transform; }
+.gl::after { content: attr(data-c); position: absolute; left: 0; top: 100%; }

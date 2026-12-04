@@ -1,30 +1,53 @@
-import Link from "next/link";
-import { PersonalInformationData as info, ProjectData, SkillData } from "@/data";
+import { PersonalInformationData as info, SkillData, WorkData } from "@/data";
+import FontLab from "@/components/fontlab/FontLab";
+import { FONT_CLASSES, TITLE_FONTS, TEXT_FONTS, MONO_FONTS } from "@/components/fontlab/fonts";
+import Header from "@/components/header/Header";
+import { NAV } from "@/components/header/data";
+import Opening from "@/components/site/Opening";
+import Work from "@/components/work/Work";
+import Pending from "@/components/site/Pending";
+import type { HeroData } from "@/components/hero/intro";
 
-// Temporary placeholder while sections are designed in /lab.
+/**
+ * The site, section by section as they are chosen in /lab:
+ * 00 boot → 02 hero (#index) → 03 work (#work), then stand-ins for the sections still in design.
+ * The font panel stays on while the typefaces are being chosen.
+ */
 export default function Home() {
+  const [first, last] = info.author_name.split(" ");
+  const now = info.experience[0];
+  // the hero's sphere and the boot both count the same curated record the Work section shows
+  const hero: HeroData = {
+    first,
+    last,
+    role: now.position,
+    unit: `${now.description}, AUL`,
+    origin: info.education[0].field,
+    stack: info.home.stack,
+    tagline: ["Trained to automate machines.", "Now building systems that think."],
+    projects: WorkData.map((w) => ({ title: w.title, category: w.kind })),
+  };
+
   return (
-    <main style={{ padding: 28, fontFamily: "var(--font-mono)", fontSize: 12, lineHeight: 2 }}>
-      <p style={{ color: "var(--signal)" }}>● SYSTEM / SIGNAL — v2 scaffold</p>
-      <p>{info.author_name}</p>
-      <p style={{ color: "var(--dim)" }}>
-        {ProjectData.length} projects · {SkillData.length} skills · {info.experience.length} roles
-      </p>
-      <p style={{ marginTop: 24 }}>
-        <Link href="/lab/boot" style={{ borderBottom: "1px solid var(--signal)" }}>
-          Lab → 00 Boot / Preloader
-        </Link>
-      </p>
-      <p>
-        <Link href="/lab/header" style={{ borderBottom: "1px solid var(--signal)" }}>
-          Lab → 01 HUD / Header
-        </Link>
-      </p>
-      <p>
-        <Link href="/lab/hero" style={{ borderBottom: "1px solid var(--signal)" }}>
-          Lab → 02 Hero
-        </Link>
-      </p>
-    </main>
+    <FontLab classes={FONT_CLASSES} title={TITLE_FONTS} text={TEXT_FONTS} mono={MONO_FONTS}>
+      <Header
+        name={info.author_name}
+        cv={info.cv}
+        socials={[
+          { label: "GitHub", short: "GH", href: info.social.github },
+          { label: "LinkedIn", short: "IN", href: info.social.linkedin },
+          { label: "WhatsApp", short: "WA", href: info.social.whatsapp },
+          { label: "Email", short: "@", href: `mailto:${info.social.mail}` },
+        ]}
+      />
+      <main>
+        <Opening
+          hero={hero}
+          boot={{ projects: WorkData.length, skills: SkillData.length, roles: info.experience.length, titles: WorkData.map((w) => w.title) }}
+        />
+        <Work />
+        {NAV.filter((n) => n.id !== "work").map((n) => <Pending key={n.id} item={n} />)}
+      </main>
+    </FontLab>
   );
 }

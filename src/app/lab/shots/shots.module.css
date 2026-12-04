@@ -1,0 +1,22 @@
+.page { padding: 48px 28px 120px; max-width: 1680px; margin: 0 auto; }
+.head { max-width: 760px; margin-bottom: 56px; }
+.mono { font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; }
+.signal { color: var(--signal); }
+.dim { color: var(--dim); text-transform: none; }
+.h1 { font-size: clamp(28px, 4vw, 48px); font-weight: 500; letter-spacing: -.02em; margin: 0 0 14px; }
+.h2 { font-family: var(--font-mono); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--signal); margin: 0 0 8px; padding-top: 18px; border-top: 1px solid color-mix(in srgb, var(--bone, #E8E6E1) 14%, transparent); }
+.note { color: var(--dim); font-size: 14px; line-height: 1.5; margin: 0 0 22px; }
+.group { margin-bottom: 72px; }
+.item { margin-bottom: 34px; }
+.row { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; }
+.phones { display: flex; gap: 12px; overflow-x: auto; margin-top: 16px; }
+.fig { margin: 0; font-family: var(--font-mono); font-size: 10px; color: var(--dim); }
+.fig figcaption { margin-top: 6px; }
+.desk { width: min(46vw, 680px); aspect-ratio: 1440 / 900; object-fit: cover; object-position: top; background: #1a1a18; display: block; flex: none; }
+.phone { width: 180px; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; background: #1a1a18; display: block; flex: none; }
+.fig .desk { width: min(60vw, 900px); }
+@media (max-width: 700px) {
+  .page { padding: 28px 14px 80px; }
+  .desk, .fig .desk { width: 86vw; }
+  .phone { width: 42vw; }
+}
