@@ -15,6 +15,11 @@ export default function Home() {
           Lab → 00 Boot / Preloader
         </Link>
       </p>
+      <p>
+        <Link href="/lab/header" style={{ borderBottom: "1px solid var(--signal)" }}>
+          Lab → 01 HUD / Header
+        </Link>
+      </p>
     </main>
   );
 }
