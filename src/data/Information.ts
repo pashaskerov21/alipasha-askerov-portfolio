@@ -1,4 +1,4 @@
-import { PersonalInformationDataType } from "@/src/types";
+import { PersonalInformationDataType } from "@/types";
 
 const PersonalInformationData: PersonalInformationDataType = {
   title: "Alipasha Askerov | Portfolio",

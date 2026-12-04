@@ -1,4 +1,4 @@
-import { SkillDataType } from "@/src/types";
+import { SkillDataType } from "@/types";
 
 const SkillData: SkillDataType[] = [
     {

@@ -1,0 +1,86 @@
+/* Lab-only styles: stand-in hero + replay control. The preloader has its own module. */
+.mono {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dim { color: var(--dim); }
+.signal { color: var(--signal); }
+
+/* ---------- lab chrome + mock hero ---------- */
+.hero { min-height: 100svh; position: relative; overflow: hidden; }
+.heroBar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 18px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.heroBar > div:nth-child(2), .heroBar > div:nth-child(3) { text-align: center; }
+.heroBar > div:last-child { text-align: right; }
+.heroIn { position: absolute; left: 28px; right: 28px; bottom: 110px; }
+.heroName {
+  font-weight: 800;
+  font-size: clamp(64px, 14vw, 250px);
+  line-height: 0.8;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+}
+.heroName > span { display: block; overflow: hidden; padding-bottom: 0.04em; }
+.heroName > span > span { display: inline-block; }
+.heroSpec {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 28px;
+  margin-top: 36px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.heroSpec b {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--font-sans), sans-serif;
+  font-weight: 500;
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg);
+}
+
+.lab {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: rgb(232 230 225 / 0.16);
+  backdrop-filter: blur(8px);
+}
+.lab button {
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  padding: 10px 14px;
+  background: var(--bg);
+  color: var(--dim);
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+.lab button:hover { color: var(--fg); }
+.lab button.on { background: var(--fg); color: var(--bg); }
+.lab button.replay { color: var(--signal); }
+
+/* stand-in hero on small screens (the real hero gets its own design pass) */
+@media (max-width: 768px) {
+  .heroBar { grid-template-columns: 1fr 1fr; padding: 16px 18px; }
+  .heroBar > div:nth-child(2), .heroBar > div:nth-child(3) { display: none; }
+  .heroIn { left: 18px; right: 18px; bottom: 120px; }
+  .heroSpec { grid-template-columns: 1fr 1fr; gap: 20px 18px; margin-top: 24px; }
+  .lab { bottom: 64px; }
+}

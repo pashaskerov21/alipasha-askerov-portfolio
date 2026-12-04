@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>06 — Darkroom · Alipasha Askerov</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0A0A;--film:#17140F;--fg:#E9E4DA;--dim:rgba(233,228,218,.5);--hair:rgba(233,228,218,.12);--safe:#E0301E;--edge:#C9822E}
+*{box-sizing:border-box;margin:0;padding:0}
+html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!important}
+body{background:var(--bg);color:var(--fg);font-family:'Archivo',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.mono{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.dim{color:var(--dim)}
+.cond{font-stretch:62%;font-weight:800;text-transform:uppercase;letter-spacing:-.01em}
+.hand{font-family:'Caveat',cursive;color:var(--safe)}
+
+/* safelight */
+.safelight{position:fixed;left:50%;top:-30vh;width:120vw;height:80vh;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(224,48,30,.22),transparent 62%);pointer-events:none;z-index:0;animation:hum 6s ease-in-out infinite}
+@keyframes hum{50%{opacity:.7}}
+body:after{content:"";position:fixed;inset:-50%;pointer-events:none;z-index:300;opacity:.09;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+.top{position:fixed;inset:0 0 auto;z-index:50;display:flex;justify-content:space-between;padding:20px 24px}
+.top .st{display:flex;gap:10px;align-items:center}
+.top .st i{width:7px;height:7px;border-radius:50%;background:var(--safe);box-shadow:0 0 12px var(--safe)}
+
+/* hero */
+.hero{position:relative;z-index:1;height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 3vw}
+.hero h1{font-size:19.5vw;line-height:.8}
+.hero .row{display:flex;gap:4vw;margin-top:34px}
+.hero .timer{position:absolute;bottom:28px;left:24px}
+.hero .scroll{position:absolute;bottom:28px;left:50%;transform:translateX(-50%)}
+
+.statement{position:relative;z-index:1;padding:20vh 24px 24vh;display:grid;grid-template-columns:1fr 2fr;gap:4vw}
+.statement p{font-size:clamp(28px,3.2vw,54px);line-height:1.12;font-weight:300;letter-spacing:-.015em}
+.statement p b{font-weight:600}
+
+/* film reel */
+.reel{position:relative;z-index:1;height:100vh;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.reel-h{position:absolute;top:84px;left:24px;right:24px;display:flex;justify-content:space-between}
+.film{position:relative;display:flex;gap:46px;padding:64px 46px;background:var(--film);width:max-content;will-change:transform}
+.film:before,.film:after{content:"";position:absolute;left:0;right:0;height:16px;background:repeating-linear-gradient(90deg,var(--bg) 0 18px,transparent 18px 42px);border-radius:2px}
+.film:before{top:18px}.film:after{bottom:18px}
+.edge{position:absolute;left:46px;top:40px;white-space:nowrap;color:var(--edge);opacity:.75;font-size:10px;letter-spacing:.3em}
+.edge.b{top:auto;bottom:40px}
+.frame{position:relative;flex:none}
+.frame .ph{position:relative;height:52vh;aspect-ratio:3/2;overflow:hidden;background:#222}
+.frame img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.frame .mask{position:absolute;inset:0;background:#B8611F;mix-blend-mode:multiply;opacity:0;pointer-events:none}
+.frame .cap{display:flex;justify-content:space-between;gap:20px;margin-top:12px}
+.frame .cap b{font-family:'Archivo';font-stretch:75%;font-weight:700;font-size:22px;letter-spacing:0;text-transform:uppercase}
+
+/* contact sheet */
+.sheet{position:relative;z-index:1;padding:22vh 24px 10vh}
+.sheet-h{display:flex;justify-content:space-between;align-items:end;border-bottom:1px solid var(--hair);padding-bottom:16px;margin-bottom:28px}
+.sheet-h h2{font-size:clamp(64px,10vw,180px);line-height:.82}
+.thumbs{display:grid;grid-template-columns:repeat(7,1fr);gap:22px 14px;background:#121110;padding:22px;border:1px solid var(--hair)}
+.th{position:relative}
+.th .ph{aspect-ratio:3/2;overflow:hidden;background:#222}
+.th img{width:100%;height:100%;object-fit:cover;object-position:top;filter:grayscale(1) contrast(1.1) brightness(.85);transition:filter .5s}
+.th:hover img{filter:none}
+.th .n{display:flex;justify-content:space-between;margin-top:6px;font-size:9px;color:var(--edge);opacity:.8}
+.th .n span:last-child{color:var(--dim);max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.th svg{position:absolute;left:-14%;top:-22%;width:128%;height:150%;overflow:visible;pointer-events:none;z-index:2}
+.th svg path{fill:none;stroke:var(--safe);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1}
+.th .note{position:absolute;z-index:3;left:70%;top:-36%;font-size:26px;white-space:nowrap;transform:rotate(-6deg);opacity:0}
+@media (max-width:900px){.thumbs{grid-template-columns:repeat(3,1fr)}.statement{grid-template-columns:1fr}}
+
+footer{position:relative;z-index:1;padding:22vh 24px 28px;text-align:center}
+footer h2{font-size:15vw;line-height:.8}
+footer .row{display:flex;justify-content:space-between;margin-top:14vh;border-top:1px solid var(--hair);padding-top:16px}
+footer .mail{display:inline-block;margin-top:40px;font-size:42px}
+
+.sw{position:fixed;right:20px;bottom:20px;z-index:150;display:flex;gap:2px;background:var(--hair);padding:2px}
+.sw a{padding:9px 11px;background:var(--bg);color:var(--dim)}
+.sw a.on{background:var(--fg);color:var(--bg)}
+</style>
+</head>
+<body>
+<div class="safelight"></div>
+
+<div class="top mono">
+  <span>Alipasha Askerov</span>
+  <span class="st dim"><i></i><span id="status">Safelight on — developing</span></span>
+</div>
+
+<section class="hero">
+  <h1 class="cond" id="name">Alipasha<br>Askerov</h1>
+  <div class="row mono dim" id="sub"><span>Exposure 2018 — 2026</span><span>Software Engineer</span><span>Baku, AZ</span></div>
+  <div class="timer mono dim">Dev. time <span id="timer">00:00</span></div>
+  <div class="scroll mono dim">Scroll to pull the film ↓</div>
+</section>
+
+<section class="statement">
+  <div class="mono dim">Notes</div>
+  <p id="stmt">Engineer by training — <b>process automation</b>, B.Sc. and M.Sc. Developer by obsession. Today I lead an <b>AI assistant</b> for university students and build web and mobile products that hold up in production. Every frame below is something I shipped.</p>
+</section>
+
+<section class="reel" id="reel">
+  <div class="reel-h mono dim"><span>Roll 01 — Selected frames</span><span>Negatives develop as they reach the light</span></div>
+  <div class="film" id="film">
+    <div class="edge mono">AA 400 &nbsp; ▸ 1 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ▸ 1A &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AA 400 &nbsp; ▸ 2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ▸ 2A &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AA 400 &nbsp; ▸ 3 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ▸ 3A &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; AA 400 &nbsp; ▸ 4 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ▸ 4A</div>
+    <div class="edge b mono">SAFETY FILM &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; SAFETY FILM &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; SAFETY FILM &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; SAFETY FILM</div>
+    <figure class="frame"><div class="ph"><img src="/projects/adu-ai-app.png" alt=""><div class="mask"></div></div><figcaption class="cap mono dim"><b>AUL AI Advisor</b><span>01 — Mobile · React Native</span></figcaption></figure>
+    <figure class="frame"><div class="ph"><img src="/projects/ekspertiza.webp" alt=""><div class="mask"></div></div><figcaption class="cap mono dim"><b>Ekspertiza CRM</b><span>02 — Next.js · Laravel</span></figcaption></figure>
+    <figure class="frame"><div class="ph"><img src="/projects/livementor.webp" alt=""><div class="mask"></div></div><figcaption class="cap mono dim"><b>Livementors</b><span>03 — Fullstack</span></figcaption></figure>
+    <figure class="frame"><div class="ph"><img src="/projects/geoenergypro.webp" alt=""><div class="mask"></div></div><figcaption class="cap mono dim"><b>Geo Energy Pro</b><span>04 — Fullstack</span></figcaption></figure>
+    <figure class="frame"><div class="ph"><img src="/projects/safaroff.webp" alt=""><div class="mask"></div></div><figcaption class="cap mono dim"><b>Safaroff Agency</b><span>05 — Frontend</span></figcaption></figure>
+    <figure class="frame"><div class="ph"><img src="/projects/pdp.webp" alt=""><div class="mask"></div></div><figcaption class="cap mono dim"><b>Personal Data Protection</b><span>06 — Frontend</span></figcaption></figure>
+    <figure class="frame"><div class="ph"><img src="/projects/sobsan-next.webp" alt=""><div class="mask"></div></div><figcaption class="cap mono dim"><b>Sobsan</b><span>07 — Next.js · Redux</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="sheet">
+  <div class="sheet-h"><h2 class="cond">Contact sheet</h2><span class="mono dim" id="count"></span></div>
+  <div class="thumbs" id="thumbs"></div>
+</section>
+
+<footer>
+  <span class="mono dim">Fixer — Stop bath — Wash</span>
+  <h2 class="cond">Let's develop<br>something.</h2>
+  <a class="mail hand" href="mailto:hello@example.com">→ drop me a line</a>
+  <div class="row mono dim"><span>© 2026 Alipasha Askerov</span><span><a href="https://github.com/pashaskerov21">GitHub</a> · <a href="https://www.linkedin.com/in/alipasha-askerov-868213246/">LinkedIn</a></span></div>
+</footer>
+
+<nav class="sw mono"><a href="01-control-room.html">01</a><a href="02-monograph.html">02</a><a href="03-latent-space.html">03</a><a href="04-refraction.html">04</a><a href="05-infinite-canvas.html">05</a><a class="on" href="06-darkroom.html">06</a></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script src="https://unpkg.com/lenis@1.3.4/dist/lenis.min.js"></script>
+<script>
+const PROJECTS = [{"t":"Portfolio","i":"/projects/portfolio.webp","c":"fullstack","s":["Next JS","Angular","Vue","TypeScript","SCSS"],"l":"https://alipashaskerov.vercel.app/"},{"t":"AUL AI ADVISOR","i":"/projects/adu-ai-app.png","c":"mobile app","s":["React Native","TypeScript"],"l":"https://play.google.com/store/apps/details?id=com.pashaskerov21steam.aulaiadvisor"},{"t":"Safaroff Agency","i":"/projects/safaroff.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Laravel"],"l":"https://safaroff.com/"},{"t":"Ekspertiza - CRM System","i":"/projects/ekspertiza.webp","c":"frontend","s":["Next JS","TypeScript","Laravel","Axios","Formik"],"l":""},{"t":"Personal Data Protection","i":"/projects/pdp.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Laravel"],"l":""},{"t":"Livementors","i":"/projects/livementor.webp","c":"fullstack","s":["Next JS","TypeScript","Laravel","React JS","Axios","Formik","Redux","SCSS"],"l":"https://livementors-nextjs.vercel.app"},{"t":"Geo Energy Pro","i":"/projects/geoenergypro.webp","c":"fullstack","s":["Next JS","TypeScript","Laravel","React JS","Axios","Formik","Redux","SCSS"],"l":"https://geopro-design.vercel.app/"},{"t":"Sobsan","i":"/projects/sobsan-next.webp","c":"frontend","s":["React JS","Next JS","TypeScript","Formik","Redux","Styled Components","SCSS"],"l":"https://sobsan-nextjs.vercel.app/"},{"t":"BMI","i":"/projects/bmi.webp","c":"frontend","s":["React JS","Next JS","TypeScript","Formik","Redux","Styled Components"],"l":"https://bmi-nextjs-app.vercel.app"},{"t":"Lucky","i":"/projects/lucky.webp","c":"frontend","s":["React JS","Redux","React Router","SCSS","Bootstrap"],"l":"https://lucky-office-app.netlify.app/"},{"t":"Bashkent","i":"/projects/bashkent.webp","c":"frontend","s":["React JS","Redux","React Router","SCSS","Bootstrap"],"l":"https://bashkent-app.netlify.app/"},{"t":"Meladora","i":"/projects/meladora.webp","c":"frontend","s":["React JS","React Router","SCSS","Bootstrap"],"l":"https://meladora-app.netlify.app/"},{"t":"Triablo","i":"/projects/triablo.webp","c":"frontend","s":["React JS","React Router","SCSS","Bootstrap"],"l":"https://triablo-app.netlify.app/"},{"t":"Dayaq","i":"/projects/dayaq.webp","c":"frontend","s":["React JS","SCSS","Bootstrap"],"l":"https://stom-dayaq-app.netlify.app/"},{"t":"Toba","i":"/projects/toba.webp","c":"frontend","s":["HTML","SCSS","JavaScript","jQuery"],"l":"https://tobaa.netlify.app/"},{"t":"Agrowest","i":"/projects/agrowest.webp","c":"frontend","s":["HTML","SCSS","JavaScript","jQuery"],"l":"https://agrowest.vercel.app/"},{"t":"Mebello","i":"/projects/mebello.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Bootstrap"],"l":"https://mebello.netlify.app/"},{"t":"Viona","i":"/projects/viona.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Bootstrap"],"l":"https://viona-mebel.netlify.app/"},{"t":"Aurum","i":"/projects/aurum.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Bootstrap"],"l":"https://aurumm.netlify.app/"},{"t":"FutureArt","i":"/projects/futureart.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Bootstrap"],"l":"https://futureart.netlify.app/"},{"t":"Supertoys","i":"/projects/supertoys.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Bootstrap"],"l":"https://supertoyss.netlify.app/"},{"t":"Inaye","i":"/projects/inaye.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Bootstrap"],"l":"https://inaye-xeyriyye.netlify.app/"},{"t":"RBE Company","i":"/projects/rbecompany.webp","c":"frontend","s":["HTML","SCSS","JavaScript","Bootstrap"],"l":"https://rbecompany.netlify.app/"},{"t":"Geo Enjenerik","i":"/projects/geoeng-2.webp","c":"fullstack","s":["Laravel","HTML","SCSS","JavaScript","jQuery"],"l":"https://www.geoenjenerik.com.tr/"},{"t":"AKC Conference","i":"/projects/akc-conference.webp","c":"fullstack","s":["Laravel","HTML","SCSS","JavaScript","jQuery"],"l":"http://conference.akc.az/"},{"t":"Sevgile","i":"/projects/sevgile.webp","c":"backend","s":["Laravel"],"l":"https://sevgiile.az/"},{"t":"Amal","i":"/projects/amal.webp","c":"backend","s":["Laravel"],"l":"https://amal.az/"},{"t":"ML IMPORT GROUP","i":"/projects/mlgroup.webp","c":"fullstack","s":["Laravel","HTML","SCSS","JavaScript","jQuery"],"l":"https://ml-import.ru/"},{"t":"Geoengineer","i":"/projects/geoeng.webp","c":"fullstack","s":["Laravel","HTML","SCSS","JavaScript","jQuery"],"l":""},{"t":"ICX ID","i":"/projects/icx.webp","c":"fullstack","s":["Laravel","HTML","SCSS","JavaScript","jQuery"],"l":""},{"t":"Zəfər konfransı","i":"/projects/zefer.webp","c":"fullstack","s":["Laravel","HTML","SCSS","JavaScript","jQuery"],"l":""},{"t":"Travel","i":"/projects/travel.webp","c":"frontend","s":["React JS","React Router","SCSS"],"l":"https://travel-template-app.netlify.app/"},{"t":"Gym","i":"/projects/gym-app.webp","c":"frontend","s":["React JS","SCSS","Bootstrap"],"l":"https://gym-website-app.netlify.app/"},{"t":"Game Portal","i":"/projects/game-portal.webp","c":"frontend","s":["HTML","CSS","SCSS"],"l":""},{"t":"THREE JS Examples","i":"/projects/threejs.webp","c":"frontend","s":["HTML","JavaScript"],"l":"https://threejs-tasks-iota.vercel.app/index.html"},{"t":"Ortalama bal","i":"/projects/ortalama-bal.png","c":"frontend","s":["HTML","JavaScript","jQuery","Bootstrap"],"l":"https://ortalama-bal.vercel.app/"},{"t":"Edu Dashboard","i":"/projects/edu-dashboard.png","c":"frontend","s":["Angular","TypeScript","SCSS"],"l":"https://edu-dashboard-angular.vercel.app/"},{"t":"Form Builder","i":"/projects/formbuilder.png","c":"frontend","s":["React JS","TypeScript","SCSS"],"l":"https://formbuilder-app.vercel.app/"},{"t":"BrandColors","i":"/projects/brandcolor.webp","c":"frontend","s":["JavaScript","React JS","SCSS"],"l":"https://brandcolors-app.netlify.app/"},{"t":"Quiz app","i":"/projects/quiz-app.webp","c":"frontend","s":["React JS","TypeScript","Styled Components"],"l":"https://ts-quiz-app.netlify.app/"},{"t":"Pixabay Gallery","i":"/projects/pixabay-gallery.webp","c":"frontend","s":["React JS","SCSS","Bootstrap"],"l":"https://pixabay-image-gallery-app.netlify.app/"}];
+gsap.registerPlugin(ScrollTrigger, SplitText);
+const lenis = new Lenis({ lerp: 0.08 });
+lenis.on('scroll', ScrollTrigger.update);
+gsap.ticker.add(t => lenis.raf(t * 1000));
+gsap.ticker.lagSmoothing(0);
+
+/* ---------- hero: the name develops in the tray ---------- */
+const timerEl = document.getElementById('timer'), statusEl = document.getElementById('status');
+const dev = { t: 0 };
+gsap.timeline()
+  .fromTo('#name', { opacity: 0, filter: 'blur(28px) brightness(2)', letterSpacing: '.12em' },
+    { opacity: 1, filter: 'blur(0px) brightness(1)', letterSpacing: '-.01em', duration: 3.4, ease: 'power2.out' })
+  .to(dev, { t: 42, duration: 3.4, ease: 'none', onUpdate: () => timerEl.textContent = '00:' + String(Math.round(dev.t)).padStart(2, '0') }, 0)
+  .from('#sub > *', { opacity: 0, y: 14, stagger: .12, duration: 1 }, 2.2)
+  .call(() => statusEl.textContent = 'Fixed — ready to view', null, 3.4);
+
+/* ---------- statement ---------- */
+document.fonts.ready.then(() => {
+  const st = new SplitText('#stmt', { type: 'words' });
+  gsap.from(st.words, { opacity: .1, stagger: .05, ease: 'none', scrollTrigger: { trigger: '#stmt', start: 'top 80%', end: 'bottom 50%', scrub: true } });
+});
+
+/* ---------- reel: pinned, horizontal; frames develop near the centre ---------- */
+const film = document.getElementById('film');
+const frames = [...film.querySelectorAll('.frame')].map(f => ({ el: f, img: f.querySelector('img'), mask: f.querySelector('.mask'), cap: f.querySelector('.cap') }));
+const skew = gsap.quickTo(film, 'skewX', { duration: .5, ease: 'power3' });
+gsap.to(film, {
+  x: () => -(film.scrollWidth - innerWidth + 46), ease: 'none',
+  scrollTrigger: {
+    trigger: '#reel', start: 'top top', end: () => '+=' + (film.scrollWidth - innerWidth) * 1.1,
+    pin: true, scrub: 1, invalidateOnRefresh: true,
+    onUpdate: s => skew(gsap.utils.clamp(-6, 6, s.getVelocity() / -400))
+  }
+});
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+gsap.ticker.add(() => {
+  const mid = innerWidth / 2;
+  for (const f of frames) {
+    const r = f.el.getBoundingClientRect();
+    if (r.right < -200 || r.left > innerWidth + 200) continue;
+    const d = Math.abs(r.left + r.width / 2 - mid) / (innerWidth * .55);
+    const k = ss(.18, .8, d);                     // 0 = developed, 1 = negative
+    f.img.style.filter = `invert(${k}) grayscale(${.2 + k * .5}) contrast(${1 + k * .15})`;
+    f.mask.style.opacity = k * .6;
+    f.cap.style.opacity = 1 - k * .85;
+  }
+});
+
+/* ---------- contact sheet: every project, three circled ---------- */
+const LABEL = { frontend: 'Frontend', fullstack: 'Fullstack', backend: 'Backend', 'mobile app': 'Mobile' };
+const marks = { 'AUL AI ADVISOR': 'live on Google Play', 'Ekspertiza - CRM System': 'enterprise CRM', 'Livementors': 'full stack, end to end' };
+const loop = 'M34,78 C22,34 118,6 172,38 C206,60 194,122 120,136 C58,149 12,122 20,84 C25,58 62,36 104,34';
+const thumbs = document.getElementById('thumbs');
+document.getElementById('count').textContent = PROJECTS.length + ' frames — roll 01–02';
+PROJECTS.forEach((p, i) => {
+  const n = (i >> 1) + 1 + (i % 2 ? 'A' : '');
+  const el = document.createElement('div'); el.className = 'th';
+  el.innerHTML = `<div class="ph"><img src="${p.i}" alt="" loading="lazy"></div><div class="n mono"><span>▸ ${n}</span><span>${p.t}</span></div>` +
+    (marks[p.t] ? `<svg viewBox="0 0 200 150" preserveAspectRatio="none"><path pathLength="1" d="${loop}"/></svg><span class="note hand">${marks[p.t]}</span>` : '');
+  thumbs.appendChild(el);
+});
+gsap.from('.th', { opacity: 0, y: 20, stagger: .015, duration: .8, ease: 'power3.out', scrollTrigger: { trigger: '#thumbs', start: 'top 80%' } });
+gsap.utils.toArray('.th svg path').forEach((p, i) => {
+  const note = p.closest('.th').querySelector('.note');
+  gsap.timeline({ scrollTrigger: { trigger: p.closest('.th'), start: 'top 70%' }, delay: .4 + i * .35 })
+    .to(p, { strokeDashoffset: 0, duration: .9, ease: 'power2.inOut' })
+    .to(note, { opacity: 1, duration: .4 }, '-=.2');
+});
+
+gsap.from('footer h2', { opacity: 0, filter: 'blur(20px)', duration: 2, ease: 'power2.out', scrollTrigger: { trigger: 'footer', start: 'top 70%' } });
+</script>
+</body>
+</html>

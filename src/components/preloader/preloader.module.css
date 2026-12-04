@@ -1,0 +1,52 @@
+/* Full-screen boot overlay. Its background (.bg) fades out while the sphere bursts, revealing the page. */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  color: var(--fg);
+  overflow: hidden;
+  pointer-events: none;
+}
+.bg { position: absolute; inset: 0; background: var(--bg); }
+
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.row {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.top { top: max(20px, env(safe-area-inset-top)); }
+.bot { bottom: max(26px, env(safe-area-inset-bottom)); }
+/* long project titles truncate instead of pushing the percentage off-screen */
+.status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pct { flex: none; }
+
+@media (max-width: 640px) {
+  .row { left: 18px; right: 18px; font-size: 10px; }
+  .meta { display: none; }
+}
+.fg { color: var(--fg); font-variant-numeric: tabular-nums; }
+.signal { color: var(--signal); }
+
+.reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  width: 22px;
+  height: 22px;
+  background:
+    linear-gradient(var(--signal), var(--signal)) center / 1px 100% no-repeat,
+    linear-gradient(var(--signal), var(--signal)) center / 100% 1px no-repeat;
+  opacity: 0.9;
+}

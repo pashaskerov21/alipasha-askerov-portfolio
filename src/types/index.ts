@@ -47,10 +47,6 @@ export type PersonalInformationDataType = {
         icon: string,
     }[]
 };
-export type MenuDataType = {
-    id: number,
-    name: string,
-};
 export type ProjectDataType = {
     title: string,
     image: string,

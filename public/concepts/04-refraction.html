@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 — Refraction · Alipasha Askerov</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#E8E7E3;--ink:#111110;--mute:rgba(17,17,16,.55);--hair:rgba(17,17,16,.14)}
+*{box-sizing:border-box;margin:0;padding:0}
+html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!important}
+body{background:var(--bg);color:var(--ink);font-family:'Bricolage Grotesque',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.mono{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.mute{color:var(--mute)}
+
+/* liquid-glass UI: the same material language as the 3D object */
+.glass{background:rgba(255,255,255,.28);backdrop-filter:blur(14px) saturate(1.6);-webkit-backdrop-filter:blur(14px) saturate(1.6);border:1px solid rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 10px 30px rgba(0,0,0,.08)}
+
+header{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:50;display:flex;gap:6px;padding:6px;border-radius:999px}
+header a{padding:10px 18px;border-radius:999px;font-size:14px;transition:background .3s}
+header a:hover{background:rgba(255,255,255,.6)}
+header .me{font-weight:700}
+
+.hero{position:relative;height:100svh;min-height:620px;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hero .ui{position:absolute;inset:auto 24px 24px 24px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.hero .ui>*{pointer-events:auto}
+.shapes{display:flex;gap:4px;padding:5px;border-radius:999px}
+.shapes button{font:inherit;border:0;background:transparent;padding:10px 16px;border-radius:999px;cursor:pointer;color:var(--ink)}
+.shapes button.on{background:var(--ink);color:var(--bg)}
+.hint{padding:12px 18px;border-radius:999px}
+
+.intro{display:grid;grid-template-columns:7fr 5fr;gap:6vw;padding:22vh 4vw 18vh;align-items:end}
+.intro h2{font-size:clamp(36px,4.4vw,76px);line-height:1;letter-spacing:-.035em;font-weight:500}
+.intro h2 span{color:var(--mute)}
+.intro p{font-size:17px;line-height:1.6;color:var(--mute);max-width:440px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--hair);margin:0 4vw}
+.facts div{padding:22px 0 0}
+.facts b{display:block;font-size:clamp(28px,3vw,48px);font-weight:600;letter-spacing:-.03em;margin-top:10px}
+
+.work{padding:18vh 4vw 10vh}
+.work-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:40px}
+.work-h h2{font-size:clamp(48px,7vw,120px);letter-spacing:-.05em;font-weight:700;line-height:.9}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.card{position:relative;cursor:none}
+.card .im{border-radius:22px;overflow:hidden;aspect-ratio:4/3;background:#d6d5d0}
+.card img{width:100%;height:100%;object-fit:cover;object-position:top;transition:transform 1s cubic-bezier(.2,.8,.2,1)}
+.card:hover img{transform:scale(1.06)}
+.card .t{display:flex;justify-content:space-between;padding:14px 4px 0;font-size:18px;font-weight:500;letter-spacing:-.01em}
+.card:nth-child(3n+2){transform:translateY(60px)}
+@media (max-width:900px){.grid{grid-template-columns:1fr 1fr}.card:nth-child(3n+2){transform:none}.intro{grid-template-columns:1fr}.facts{grid-template-columns:1fr 1fr}}
+
+.view{position:fixed;left:0;top:0;z-index:60;width:92px;height:92px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;pointer-events:none;transform:translate(-50%,-50%) scale(0)}
+
+footer{padding:24vh 4vw 4vw;text-align:center}
+footer h2{font-size:clamp(64px,13vw,240px);font-weight:800;letter-spacing:-.06em;line-height:.85}
+footer .btn{display:inline-block;margin-top:44px;padding:20px 34px;border-radius:999px;font-size:18px;font-weight:500;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+footer .btn:hover{transform:scale(1.06)}
+footer .row{display:flex;justify-content:space-between;margin-top:18vh;padding-top:16px;border-top:1px solid var(--hair)}
+
+.sw{position:fixed;right:20px;bottom:20px;z-index:150;display:flex;gap:2px;padding:4px;border-radius:999px}
+.sw a{padding:8px 11px;border-radius:999px;color:var(--mute)}
+.sw a.on{background:var(--ink);color:var(--bg)}
+</style>
+</head>
+<body>
+
+<header class="glass">
+  <a class="me" href="#top">Alipasha</a><a href="#about">About</a><a href="#work">Work</a><a href="#contact">Contact</a>
+</header>
+
+<section class="hero" id="top">
+  <canvas id="gl"></canvas>
+  <div class="ui">
+    <div class="shapes glass mono" id="shapes">
+      <button class="on" data-s="pebble">Pebble</button><button data-s="ring">Ring</button><button data-s="prism">Prism</button>
+    </div>
+    <div class="hint glass mono" style="margin-right:270px">Move the cursor — bend the light</div>
+  </div>
+</section>
+
+<section class="intro" id="about">
+  <h2 class="rv">I build AI-powered products — <span>from the model call to the last pixel.</span></h2>
+  <p class="rv">Software Engineer at the Center of Artificial Intelligence, Azerbaijan University of Languages. Before software, I studied process automation — so I think in systems, signals and feedback loops.</p>
+</section>
+<div class="facts">
+  <div class="rv"><span class="mono mute">Projects shipped</span><b>41</b></div>
+  <div class="rv"><span class="mono mute">Engineering degrees</span><b>B.Sc. + M.Sc.</b></div>
+  <div class="rv"><span class="mono mute">Languages built for</span><b>AZ · EN · RU</b></div>
+  <div class="rv"><span class="mono mute">Based in</span><b>Baku</b></div>
+</div>
+
+<section class="work" id="work">
+  <div class="work-h"><h2>Work</h2><span class="mono mute">Selected — 06 / 41</span></div>
+  <div class="grid">
+    <a class="card rv" href="#"><div class="im"><img src="/projects/adu-ai-app.png" alt=""></div><div class="t"><span>AUL AI Advisor</span><span class="mute">Mobile</span></div></a>
+    <a class="card rv" href="#"><div class="im"><img src="/projects/ekspertiza.webp" alt=""></div><div class="t"><span>Ekspertiza CRM</span><span class="mute">Frontend</span></div></a>
+    <a class="card rv" href="#"><div class="im"><img src="/projects/livementor.webp" alt=""></div><div class="t"><span>Livementors</span><span class="mute">Fullstack</span></div></a>
+    <a class="card rv" href="#"><div class="im"><img src="/projects/geoenergypro.webp" alt=""></div><div class="t"><span>Geo Energy Pro</span><span class="mute">Fullstack</span></div></a>
+    <a class="card rv" href="#"><div class="im"><img src="/projects/safaroff.webp" alt=""></div><div class="t"><span>Safaroff Agency</span><span class="mute">Frontend</span></div></a>
+    <a class="card rv" href="#"><div class="im"><img src="/projects/pdp.webp" alt=""></div><div class="t"><span>Personal Data Protection</span><span class="mute">Frontend</span></div></a>
+  </div>
+</section>
+
+<footer id="contact">
+  <span class="mono mute">Contact</span>
+  <h2>Let's talk.</h2>
+  <a class="btn glass" href="mailto:hello@example.com">Start a project ↗</a>
+  <div class="row mono mute"><span>© 2026 Alipasha Askerov</span><span><a href="https://github.com/pashaskerov21">GitHub</a> · <a href="https://www.linkedin.com/in/alipasha-askerov-868213246/">LinkedIn</a></span></div>
+</footer>
+
+<div class="view glass" id="view">View ↗</div>
+
+<nav class="sw glass mono"><a href="01-control-room.html">01</a><a href="02-monograph.html">02</a><a href="03-latent-space.html">03</a><a class="on" href="04-refraction.html">04</a><a href="05-infinite-canvas.html">05</a><a href="06-darkroom.html">06</a></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+<script src="https://unpkg.com/lenis@1.3.4/dist/lenis.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+gsap.registerPlugin(ScrollTrigger);
+const lenis = new Lenis({ lerp: 0.08 });
+lenis.on('scroll', ScrollTrigger.update);
+gsap.ticker.add(t => lenis.raf(t * 1000));
+gsap.ticker.lagSmoothing(0);
+document.querySelectorAll('header a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); lenis.scrollTo(a.getAttribute('href'), { duration: 1.8 }); }));
+document.querySelectorAll('a[href="#"]').forEach(a => a.addEventListener('click', e => e.preventDefault()));
+
+gsap.utils.toArray('.rv').forEach(el => gsap.from(el, { opacity: 0, y: 50, duration: 1.3, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top 88%' } }));
+gsap.from('header', { y: -80, duration: 1.2, ease: 'expo.out', delay: .4 });
+
+// glass "View" bubble that follows the cursor over cards
+const view = document.getElementById('view');
+const vx = gsap.quickTo(view, 'x', { duration: .5, ease: 'power3' }), vy = gsap.quickTo(view, 'y', { duration: .5, ease: 'power3' });
+addEventListener('pointermove', e => { vx(e.clientX); vy(e.clientY); });
+document.querySelectorAll('.card').forEach(c => {
+  c.addEventListener('mouseenter', () => gsap.to(view, { scale: 1, duration: .5, ease: 'back.out(2)' }));
+  c.addEventListener('mouseleave', () => gsap.to(view, { scale: 0, duration: .3 }));
+});
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+await document.fonts.load('800 200px "Bricolage Grotesque"');
+await document.fonts.load('400 20px "JetBrains Mono"');
+
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(30, 1, .1, 100);
+cam.position.z = 10;
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+
+/* ---------- the backdrop: type + grid drawn to a canvas texture ---------- */
+const tc = document.createElement('canvas'), g = tc.getContext('2d');
+const tex = new THREE.CanvasTexture(tc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+const plane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+scene.add(plane);
+let visW = 1, visH = 1;
+
+function drawBackdrop() {
+  const w = Math.min(innerWidth * renderer.getPixelRatio(), 3200), h = w / (innerWidth / innerHeight);
+  tc.width = w; tc.height = h;
+  g.fillStyle = '#E8E7E3'; g.fillRect(0, 0, w, h);
+  // hairline grid — refraction makes it bend beautifully
+  g.strokeStyle = 'rgba(17,17,16,.10)'; g.lineWidth = Math.max(1, w / 1600);
+  for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(i * w / 12, 0); g.lineTo(i * w / 12, h); g.stroke(); }
+  for (let j = 1; j < 8; j++) { g.beginPath(); g.moveTo(0, j * h / 8); g.lineTo(w, j * h / 8); g.stroke(); }
+  // name
+  g.fillStyle = '#111110'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  let fs = 100; g.font = `800 ${fs}px "Bricolage Grotesque"`;
+  fs = fs * (w * .9) / g.measureText('ALIPASHA').width;
+  if (fs * 1.75 > h * .62) fs = h * .62 / 1.75;
+  g.font = `800 ${fs}px "Bricolage Grotesque"`;
+  const cy = h * .5;
+  g.fillText('ALIPASHA', w / 2, cy - fs * .02);
+  g.fillText('ASKEROV', w / 2, cy + fs * .8);
+  // small labels
+  const ms = Math.max(11, w / 110); g.font = `400 ${ms}px "JetBrains Mono"`; g.fillStyle = 'rgba(17,17,16,.6)';
+  g.textAlign = 'left'; g.fillText('(01) SOFTWARE ENGINEER', w * .03, h * .14);
+  g.fillText('AI · WEB · MOBILE', w * .03, h * .14 + ms * 1.6);
+  g.textAlign = 'right'; g.fillText('BAKU, AZERBAIJAN', w * .97, h * .14);
+  g.fillText('40.4093°N 49.8671°E', w * .97, h * .14 + ms * 1.6);
+  g.textAlign = 'center'; g.fillText('EDITION 2026 — PORTFOLIO', w / 2, h * .14);
+  tex.needsUpdate = true;
+}
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  cam.aspect = r.width / r.height; cam.updateProjectionMatrix();
+  visH = 2 * cam.position.z * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)); visW = visH * cam.aspect;
+  plane.scale.set(visW, visH, 1);
+  drawBackdrop();
+  glass.scale.setScalar(Math.min(1, cam.aspect / 1.4) * baseScale);
+}
+
+/* ---------- the glass ---------- */
+function pebble() {
+  const geo = new THREE.SphereGeometry(1, 160, 160), p = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const r = 1.25 + .16 * Math.sin(v.x * 2.6 + 1.1) * Math.sin(v.y * 3.1) * Math.sin(v.z * 2.4 + .4) + .06 * Math.sin(v.x * 6 + v.z * 4);
+    v.multiplyScalar(r); v.y *= .82; p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals(); return geo;
+}
+const geos = {
+  pebble: pebble(),
+  ring: new THREE.TorusGeometry(1.05, .42, 96, 240),
+  prism: (() => { const g = new THREE.CylinderGeometry(1.25, 1.25, 1.9, 3, 1); g.rotateX(Math.PI / 2); return g; })()
+};
+const mat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, metalness: 0, roughness: .03, transmission: 1, thickness: 1.6, ior: 1.5,
+  dispersion: 6, clearcoat: 1, clearcoatRoughness: 0, specularIntensity: 1, envMapIntensity: 1.1
+});
+const glass = new THREE.Mesh(geos.pebble, mat);
+glass.position.z = 2;
+const baseScale = 1.05;
+scene.add(glass);
+resize(); addEventListener('resize', resize);
+
+document.querySelectorAll('#shapes button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#shapes button').forEach(x => x.classList.toggle('on', x === b));
+  const s = glass.scale.x;
+  gsap.timeline()
+    .to(glass.scale, { x: .001, y: .001, z: .001, duration: .35, ease: 'power3.in' })
+    .call(() => glass.geometry = geos[b.dataset.s])
+    .to(glass.scale, { x: s, y: s, z: s, duration: .9, ease: 'elastic.out(1,.6)' });
+}));
+
+/* ---------- motion ---------- */
+const target = new THREE.Vector2(), pos = new THREE.Vector2(), vel = new THREE.Vector2();
+let hasPointer = false;
+canvas.parentElement.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect(); hasPointer = true;
+  target.set(((e.clientX - r.left) / r.width * 2 - 1) * visW * .42, -((e.clientY - r.top) / r.height * 2 - 1) * visH * .42);
+});
+canvas.parentElement.addEventListener('pointerleave', () => hasPointer = false);
+
+let heroOn = true;
+ScrollTrigger.create({ trigger: '.hero', start: 'top top', end: 'bottom top', onToggle: s => heroOn = s.isActive });
+gsap.from(glass.scale, { x: .001, y: .001, z: .001, duration: 2, ease: 'expo.out', delay: .3 });
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  if (!heroOn) return;
+  const t = clock.getElapsedTime();
+  if (!hasPointer) target.set(Math.sin(t * .4) * visW * .22, Math.cos(t * .55) * visH * .12);
+  const px = pos.x, py = pos.y;
+  pos.lerp(target, .06);
+  vel.lerp(new THREE.Vector2(pos.x - px, pos.y - py), .15);
+  glass.position.x = pos.x; glass.position.y = pos.y;
+  glass.rotation.x += .004 - vel.y * .25;
+  glass.rotation.y += .006 + vel.x * .25;
+  glass.rotation.z = Math.sin(t * .3) * .2;
+  renderer.render(scene, cam);
+});
+</script>
+</body>
+</html>

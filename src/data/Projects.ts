@@ -1,4 +1,4 @@
-import { ProjectDataType } from "@/src/types";
+import { ProjectDataType } from "@/types";
 
 
 const ProjectData: ProjectDataType[] = [

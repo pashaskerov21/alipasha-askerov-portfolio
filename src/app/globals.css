@@ -1,0 +1,39 @@
+/* Design tokens — "SYSTEM / SIGNAL" (Control Room × Latent Space). */
+:root {
+  --bg: #0e0e0c;
+  --fg: #e8e6e1;
+  --dim: rgb(232 230 225 / 0.5);
+  --line: rgb(232 230 225 / 0.12);
+  --signal: #ff4d00;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100svh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  background: var(--signal);
+  color: var(--bg);
+}
