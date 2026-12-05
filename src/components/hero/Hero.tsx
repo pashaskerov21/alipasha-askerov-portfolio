@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import s from "./hero.module.css";
 import i from "./intro.module.css";
@@ -14,10 +14,11 @@ const smooth = (a: number, b: number, x: number) => {
 };
 
 /**
- * Hero — "Latent Archive". The scattered atoms from the preloader condense
- * into the name. Scrolling holds the hero in place while the name's points
- * lift off and arc onto a turning sphere, where one brighter point per
- * project waits to be read: identity first, then the body of work.
+ * Hero — "Latent Archive". Scattered atoms, revealed as the boot flight exits, condense
+ * into the name. Scrolling holds the hero in place while the name wraps round a globe,
+ * turns, and dissolves into the archive sphere: one brighter point per project, grouped
+ * in regions by kind of work. The kinds listed beside it light their region; a project
+ * point opens its file. Identity first, then the body of work.
  */
 export default function Hero({ data, play }: HeroProps) {
   const root = useRef<HTMLElement>(null);
@@ -27,15 +28,29 @@ export default function Hero({ data, play }: HeroProps) {
   // tweened by the intro, read by the shader; lives here because the intro can run before the engine exists
   const form = useRef({ value: 0 });
   const [sel, setSel] = useState(-1);
-  const total = data.projects.length;
+  const [cat, setCat] = useState(-1);
+
+  // the kinds of work in the archive, most common first (named, not counted); each project's kind as an index
+  const { kinds, cats } = useMemo(() => {
+    const n = data.projects.reduce<Record<string, number>>((m, p) => ((m[p.category] = (m[p.category] ?? 0) + 1), m), {});
+    const kinds = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([c]) => c);
+    return { kinds, cats: data.projects.map((p) => kinds.indexOf(p.category)) };
+  }, [data.projects]);
+  const slugs = useRef(data.projects.map((p) => p.slug));
+  // the list: how the last press came (a tap toggles a region; a mouse lights it on hover) and what a tap lit
+  const press = useRef("mouse");
+  const tapped = useRef(-1);
 
   useEffect(() => {
     const el = root.current!;
     const e = latentArchiveEngine(cv.current!, {
       lines: [data.first.toUpperCase(), data.last.toUpperCase()],
-      units: total,
+      cats,
       form: form.current,
       onPick: setSel,
+      onCat: setCat,
+      // the Work section opens the file (it owns the drawer)
+      onOpen: (k) => dispatchEvent(new CustomEvent("work:open", { detail: slugs.current[k] })),
     });
     e.onTag((x, y, a) => {
       const t = tag.current!;
@@ -75,7 +90,7 @@ export default function Hero({ data, play }: HeroProps) {
     addEventListener("scroll", req, { passive: true });
     addEventListener("resize", req);
     return () => { ro.disconnect(); cancelAnimationFrame(raf); removeEventListener("scroll", req); removeEventListener("resize", req); e.dispose(); eng.current = null; };
-  }, [data.first, data.last, total]);
+  }, [data.first, data.last, cats]);
 
   useIntro(root, play, (tl) => {
     tl.fromTo(form.current, { value: 0 }, { value: 1, duration: 2.6, ease: "expo.out" })
@@ -87,11 +102,8 @@ export default function Hero({ data, play }: HeroProps) {
     if (play && reducedMotion()) { gsap.set(form.current, { value: 1 }); eng.current?.live(); }
   }, [play]);
 
-  // the kinds of work in the archive, most common first (named, not counted)
-  const kinds = Object.entries(
-    data.projects.reduce<Record<string, number>>((m, p) => ((m[p.category] = (m[p.category] ?? 0) + 1), m), {}),
-  ).sort((a, b) => b[1] - a[1]).map(([c]) => c);
   const p = data.projects[sel];
+  const light = (k: number) => eng.current?.highlight(k);
 
   return (
     <section id="index" ref={root} className={`${s.root} ${i.intro}`}>
@@ -128,8 +140,23 @@ export default function Hero({ data, play }: HeroProps) {
           {/* no numbers here: the copy stays true as projects are added */}
           <p className={s.big}>From brief to launch.</p>
           <p className={s.mix}>
+            {/* each kind lights its region on the sphere (hover / focus; a tap toggles it) */}
             {kinds.slice(0, 6).map((c, k) => (
-              <span key={c} data-rest={k >= 4 ? "" : undefined}>{c}</span>
+              <button
+                key={c}
+                type="button"
+                className={s.kind}
+                data-rest={k >= 4 ? "" : undefined}
+                data-on={cat === k ? "" : undefined}
+                onPointerEnter={(e) => e.pointerType === "mouse" && light(k)}
+                onPointerLeave={(e) => e.pointerType === "mouse" && light(-1)}
+                onPointerDown={(e) => { press.current = e.pointerType; }}
+                onFocus={(e) => e.currentTarget.matches(":focus-visible") && light(k)}
+                onBlur={() => { tapped.current = -1; light(-1); }}
+                onClick={() => { if (press.current !== "mouse") { tapped.current = tapped.current === k ? -1 : k; light(tapped.current); } }}
+              >
+                {c}
+              </button>
             ))}
             {kinds.length > 4 && <span className={s.more}>and more</span>}
           </p>
@@ -143,6 +170,7 @@ export default function Hero({ data, play }: HeroProps) {
               <span className={s.unit}>Archive</span>
               <b>{p.title}</b>
               <span className={s.cat}>{p.category}</span>
+              <span className={s.go}><span className={s.goM}>Click to open</span><span className={s.goT}>Tap again to open</span> ↗</span>
             </div>
           )}
         </div>

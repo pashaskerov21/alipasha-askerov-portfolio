@@ -6,12 +6,13 @@ import Scrollbar from "@/components/site/Scrollbar";
 import Cursor from "@/components/site/Cursor";
 import Work from "@/components/work/Work";
 import Pipeline from "@/components/pipeline/Pipeline";
+import { STATIONS } from "@/components/pipeline/data";
 import Stack from "@/components/stack/Stack";
 import About from "@/components/about/About";
 import Contact from "@/components/contact/Contact";
 import type { HeroData } from "@/components/hero/intro";
 
-/** Work items left out of the boot sequence and the hero sphere (still listed in the Work section). */
+/** Work items left out of the hero sphere (still listed in the Work section). */
 const INTRO_HIDDEN = new Set(["inaye", "sevgile", "amal", "zefer", "rbe", "akc", "dayaq", "sobsan", "bashkent", "supertoys", "toba"]);
 
 /**
@@ -21,7 +22,7 @@ const INTRO_HIDDEN = new Set(["inaye", "sevgile", "amal", "zefer", "rbe", "akc",
 export default function Home() {
   const [first, last] = info.author_name.split(" ");
   const now = info.experience[0];
-  // the hero's sphere and the boot draw from the Work record, minus a few small archive pieces kept out of the intro
+  // the hero's sphere draws from the Work record, minus a few small archive pieces kept out of the intro
   const intro = WorkData.filter((w) => !INTRO_HIDDEN.has(w.slug));
   const hero: HeroData = {
     first,
@@ -31,7 +32,7 @@ export default function Home() {
     origin: info.education[0].field,
     stack: info.home.stack,
     tagline: ["Trained to automate machines.", "Now building systems that think."],
-    projects: intro.map((w) => ({ title: w.title, category: w.kind })),
+    projects: intro.map((w) => ({ title: w.title, category: w.kind, slug: w.slug })),
   };
 
   // structured data: who the site is about, for search engines (rendered once, server side)
@@ -69,7 +70,7 @@ export default function Home() {
       <main>
         <Opening
           hero={hero}
-          boot={{ titles: intro.map((w) => w.title) }}
+          boot={{ stations: STATIONS.map((st) => ({ code: st.code, period: st.period, title: st.title, from: st.from, live: st.status === "live" })) }}
         />
         <Work />
         <Pipeline />

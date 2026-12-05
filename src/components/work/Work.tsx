@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { Flip } from "gsap/Flip";
 import type { WorkItem, WorkTier } from "@/types/work";
@@ -9,11 +9,12 @@ import Drawer from "./Drawer";
 import Trace from "./Trace";
 import { signalOf } from "./scope";
 import s from "./work.module.css";
+import { useKinetic } from "@/components/motion/kinetic";
 
 gsap.registerPlugin(Flip);
 
 const GROUPS: { tier: WorkTier; label: string; note: string }[] = [
-  { tier: "selected", label: "Selected", note: "Five files — click one to open it" },
+  { tier: "selected", label: "Selected", note: "Click any file to open it" },
   { tier: "contribution", label: "Contributed", note: "Joined mid-project · new pages, responsive and UI fixes" },
   { tier: "archive", label: "Archive", note: "Proton, 2022 — 24 · mostly staging builds" },
   { tier: "tool", label: "Own tools", note: "Built for myself, used every day" },
@@ -21,8 +22,8 @@ const GROUPS: { tier: WorkTier; label: string; note: string }[] = [
 
 /**
  * 03 Work — "Contact Sheet". One hero per project, monochrome with crop marks and a HUD, turning to
- * its own colour under the cursor. Filters re-flow the sheet (GSAP Flip). The selected five open a
- * file; the rest link straight to their site.
+ * its own colour under the cursor. Filters re-flow the sheet (GSAP Flip). Every project opens
+ * its file (the drawer), which carries the links to the live site.
  */
 export default function Work() {
   const root = useRef<HTMLElement>(null);
@@ -31,7 +32,18 @@ export default function Work() {
   const [file, setFile] = useState<WorkItem | null>(null);
   const close = useCallback(() => setFile(null), [setFile]);
 
+  // other sections (the hero's sphere) open a file by slug
+  useEffect(() => {
+    const open = (e: Event) => {
+      const w = WORK.find((x) => x.slug === (e as CustomEvent<string>).detail);
+      if (w) setFile(w);
+    };
+    addEventListener("work:open", open);
+    return () => removeEventListener("work:open", open);
+  }, []);
+
   useReveal(root);
+  useKinetic(root);
 
   // touch screens have no hover: the frame crossing the middle of the screen shows its colour
   useGSAP(() => {
@@ -68,8 +80,8 @@ export default function Work() {
   return (
     <section id="work" ref={root} className={s.sec}>
       <header className={s.head}>
-        <p className={s.kicker} data-reveal><span className={s.sig}>■</span> 01 — Work</p>
-        <h2 className={s.title} data-reveal>
+        <p className={s.kicker}><span className={s.sig}>■</span> <span data-decode>01 — Work</span></p>
+        <h2 className={s.title} data-assemble>
           Shipped work.<br /><span className={s.dim}>2022 — now.</span>
         </h2>
         <div className={s.side} data-reveal>
@@ -177,9 +189,6 @@ function Frame({ w, hidden, onOpen }: { w: WorkItem; hidden: boolean; onOpen: ()
     onPointerLeave: () => setHot(false),
   };
 
-  // only the selected five open a file; the rest go straight to their site, or stay still
-  if (sel) return <button type="button" {...common} onClick={onOpen} aria-label={`Open ${w.title}`}>{body}</button>;
-  const link = w.links[0];
-  if (link) return <a {...common} href={link.href} target="_blank" rel="noreferrer" aria-label={`${w.title} — ${link.label}, opens in a new tab`}>{body}</a>;
-  return <div {...common} data-static="">{body}</div>;
+  // every project opens its file; the file carries the links to the live site
+  return <button type="button" {...common} onClick={onOpen} aria-label={`Open ${w.title}`}>{body}</button>;
 }

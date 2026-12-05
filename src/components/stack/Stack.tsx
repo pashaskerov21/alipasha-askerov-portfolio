@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { LAYERS, inLayer, type LayerId, type Tool } from "./data";
 import { gsap, useGSAP, reduced } from "@/components/work/kit";
 import s from "./stack.module.css";
+import { useKinetic } from "@/components/motion/kinetic";
 
 /** A tool's logo in one colour, or its letter mark when the logo is a filled badge or missing. */
 function Mark({ t, className }: { t: Tool; className: string }) {
@@ -21,6 +22,7 @@ function Mark({ t, className }: { t: Tool; className: string }) {
 export default function Stack() {
   const root = useRef<HTMLElement>(null);
   const first = useRef(true);
+  useKinetic(root);
   const [layer, setLayer] = useState<LayerId | "all">("all");
   const [cur, setCur] = useState<Tool | null>(null);
   const shown = layer === "all" ? LAYERS : LAYERS.filter((l) => l.id === layer);
@@ -44,8 +46,8 @@ export default function Stack() {
   return (
     <section id="stack" ref={root} className={s.sec}>
       <header className={s.head}>
-        <p className={s.kicker} data-rv><span className={s.sig}>■</span> 03 — Stack</p>
-        <h2 className={s.title} data-rv>What I<br /><span className={s.dim}>build with.</span></h2>
+        <p className={s.kicker}><span className={s.sig}>■</span> <span data-decode>03 — Stack</span></p>
+        <h2 className={s.title} data-assemble>What I<br /><span className={s.dim}>build with.</span></h2>
       </header>
 
       <div className={s.term} data-term data-rv>

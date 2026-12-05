@@ -7,4 +7,14 @@
   display: block;
   pointer-events: none;
   opacity: calc(0.4 + var(--a, 1) * 0.6);
+  /* quiet under the name: the circuit fades out behind the letters, and comes back as the name leaves */
+  --q: calc(1 - var(--a, 1) * 0.88);
+  -webkit-mask-image: radial-gradient(ellipse 50% 32% at 50% 44%, rgb(0 0 0 / var(--q)) 35%, #000 100%);
+  mask-image: radial-gradient(ellipse 50% 32% at 50% 44%, rgb(0 0 0 / var(--q)) 35%, #000 100%);
+}
+@media (max-width: 899px) {
+  .net {
+    -webkit-mask-image: radial-gradient(ellipse 70% 16% at 50% 40%, rgb(0 0 0 / var(--q)) 30%, #000 100%);
+    mask-image: radial-gradient(ellipse 70% 16% at 50% 40%, rgb(0 0 0 / var(--q)) 30%, #000 100%);
+  }
 }

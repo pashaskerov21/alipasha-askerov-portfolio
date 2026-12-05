@@ -9,8 +9,9 @@ import type { HeroData } from "@/components/hero/intro";
 type Phase = "loading" | "reveal" | "done";
 
 /**
- * 00 Boot + 02 Hero: the preloader covers the page, then hands its scattered atoms to the
- * hero, which condenses them into the name. The hero's intro starts on the reveal.
+ * 00 Boot + 02 Hero: the preloader (a flight through the Pipeline) covers the page; as it exits
+ * through the last ring the page shows through and the hero condenses its points into the name.
+ * The hero's intro starts on the reveal.
  */
 export default function Opening({ hero, boot }: { hero: HeroData; boot: PreloaderData }) {
   const [phase, setPhase] = useState<Phase>("loading");

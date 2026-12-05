@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import s from "./header.module.css";
+import { useKinetic } from "@/components/motion/kinetic";
 import { ALL, NAV, pad3, type HeaderProps } from "./data";
 import { jump, scramble, useActiveSection, useBakuTime, useMenu, useScroll } from "./hooks";
 
@@ -18,6 +19,8 @@ export default function Header({ cv, socials }: HeaderProps) {
   const bar = useRef<HTMLSpanElement>(null);
   const fill = useRef<HTMLElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  useKinetic(actions);
   const cur = Math.max(0, ALL.findIndex((x) => x.id === active));
 
   useScroll((p) => {
@@ -88,9 +91,9 @@ export default function Header({ cv, socials }: HeaderProps) {
                 );
               })}
             </ol>
-            <div className={s.actions}>
+            <div ref={actions} className={s.actions}>
               {mail && <a href={mail.href}>Email</a>}
-              <a href={cv} target="_blank" rel="noreferrer">CV ↓</a>
+              <a href={cv} target="_blank" rel="noreferrer" data-mag>CV ↓</a>
               {github && <a href={github.href} target="_blank" rel="noreferrer">GitHub ↗</a>}
             </div>
           </div>

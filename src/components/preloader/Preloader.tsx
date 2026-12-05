@@ -3,11 +3,11 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import s from "./preloader.module.css";
-import { sphereEngine, traverseEngine } from "./engines";
+import { tunnelEngine, type BootStation } from "./tunnel";
 
 export type PreloaderData = {
-  /** project titles the fly-through passes (no counts are shown, so the copy never goes stale) */
-  titles: string[];
+  /** the Pipeline stations, oldest first: one ring each (no counts are shown, so the copy never goes stale) */
+  stations: BootStation[];
 };
 
 type Props = {
@@ -42,71 +42,79 @@ function fakeProgress(onUpdate: (p: number) => void, scale = 1) {
 const pad3 = (p: number) => String(Math.round(p)).padStart(3, "0");
 
 /**
- * Boot sequence: fly through the project archive while loading; on arrival the
- * space condenses into a sphere in one movement, tightens, and bursts into its
- * atoms, scattering across the screen as the page shows through.
+ * Boot sequence — the Pipeline as a tunnel. While the page loads, the camera flies ring to ring
+ * through the career (schooling, then each job), the readout naming each station as it passes.
+ * At 100% the last ring (the job now) lights up; the camera then accelerates through it, the view
+ * widens and the dust streaks, and the page shows through as the hero gathers the name.
  */
 export default function Preloader({ data, onReveal, onDone }: Props) {
   const root = useRef<HTMLDivElement>(null);
-  const flyCv = useRef<HTMLCanvasElement>(null);
-  const sphCv = useRef<HTMLCanvasElement>(null);
+  const cv = useRef<HTMLCanvasElement>(null);
   const pctEl = useRef<HTMLSpanElement>(null);
   const statusEl = useRef<HTMLSpanElement>(null);
+  const codeEl = useRef<HTMLSpanElement>(null);
   const passEl = useRef<HTMLSpanElement>(null);
-  const unitEl = useRef<HTMLSpanElement>(null);
-  const convEl = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    const el = root.current!, titles = data.titles;
-    const fly = traverseEngine(flyCv.current!, titles, (i) => {
-      unitEl.current!.textContent = titles[i];
-    });
-    const sphere = sphereEngine(sphCv.current!);
+    const el = root.current!, list = data.stations;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const phone = matchMedia("(max-width: 760px)").matches;
+    const name = (i: number) => {
+      const st = list[i];
+      codeEl.current!.textContent = st ? st.code : "";
+      passEl.current!.textContent = st ? `${st.period} · ${st.title}` : "Entering the pipeline";
+    };
+    const eng = tunnelEngine(cv.current!, list, { phone, still, onStation: name });
+    // without WebGL the boot still runs, on its readout alone
+    const state = eng?.state ?? { p: 0, warp: 0 };
     const ui = el.querySelectorAll("[data-ui]");
+    const reticle = el.querySelector("[data-reticle]");
+    const bg = el.querySelector("[data-bg]");
+    const lock = () => { statusEl.current!.textContent = "Signal locked"; };
 
     const tl = gsap.timeline();
-    tl.fromTo(ui, { opacity: 0 }, { opacity: 1, duration: 0.8 })
-      // 1 — flight: speed follows load progress
-      .add(fakeProgress((p) => { fly.cam.v = 3 + Math.pow(p / 100, 2) * 18; pctEl.current!.textContent = pad3(p); }, 1.05), 0.1)
-      // 2 — arrival: brake, the flight fades out, the sphere forms in a single movement
-      .call(() => {
-        statusEl.current!.textContent = "Latent space";
-        passEl.current!.hidden = true;
-        convEl.current!.hidden = false;
-      })
-      .to(fly.cam, { v: 0.4, duration: 1.4, ease: "power3.out" })
-      .to(flyCv.current, { opacity: 0, duration: 1.1, ease: "power2.in" }, "<")
-      .to(el.querySelector("[data-reticle]"), { opacity: 0, duration: 0.4 }, "<")
-      .fromTo(sphCv.current, { opacity: 0 }, { opacity: 1, duration: 0.6 }, "<0.15")
-      .to(sphere.u.uProgress, { value: 1, duration: 1.9, ease: "power3.inOut" }, "<")
-      // 3 — tension: the sphere tightens and spins up, then bursts into its atoms and the page shows through
-      .to(sphere.u.uShrink, { value: 1, duration: 1.1, ease: "power3.in" }, "+=0.3")
-      .to(sphere.motion, { spin: 5, duration: 1.1, ease: "power2.in" }, "<")
-      .to(ui, { opacity: 0, duration: 0.4 }, "<0.5")
-      .call(onReveal)
-      .to(sphere.u.uBurst, { value: 1, duration: 3, ease: "expo.out" })
-      .to(sphere.motion, { spin: 0.3, duration: 1.6, ease: "power2.out" }, "<")
-      .to(el.querySelector("[data-bg]"), { opacity: 0, duration: 0.9, ease: "power2.out" }, "<0.05")
-      .to(sphere.u.uFade, { value: 1, duration: 2.6, ease: "power2.in" }, "<0.1")
-      .call(onDone);
+    if (still) {
+      // reduced motion: no flight; the tunnel stands at the job now, then the page fades in
+      state.p = 1;
+      pctEl.current!.textContent = "100";
+      lock();
+      tl.fromTo(ui, { opacity: 0 }, { opacity: 1, duration: 0.3 })
+        .to({}, { duration: 0.6 })
+        .call(onReveal)
+        .to([bg, cv.current, ui, reticle], { opacity: 0, duration: 0.6 })
+        .call(onDone);
+    } else {
+      tl.fromTo(ui, { opacity: 0 }, { opacity: 1, duration: 0.6 })
+        // 1 — flight: load progress moves the camera ring to ring
+        .add(fakeProgress((p) => { state.p = p / 100; pctEl.current!.textContent = pad3(p); }, 0.95), 0.1)
+        // 2 — arrival: the camera settles before the job now, which lights up
+        .call(lock)
+        .to({}, { duration: 0.5 })
+        // 3 — exit: accelerate through the last ring; the page shows through as we pass it
+        .to(state, { warp: 1, duration: 1.7, ease: "power2.in" })
+        .to(ui, { opacity: 0, duration: 0.4 }, "<0.2")
+        .to(reticle, { opacity: 0, scale: 4, duration: 0.8, ease: "power2.in" }, "<")
+        .call(onReveal, [], "<0.7")
+        .to(bg, { opacity: 0, duration: 0.9, ease: "power2.out" }, "<")
+        .to(cv.current, { opacity: 0, duration: 0.8, ease: "power2.in" }, "<0.35")
+        .call(onDone);
+    }
 
-    return () => { tl.kill(); fly.dispose(); sphere.dispose(); };
-  }, [data.titles, onReveal, onDone]);
+    return () => { tl.kill(); eng?.dispose(); };
+  }, [data.stations, onReveal, onDone]);
 
   return (
     <div ref={root} className={s.root} aria-hidden>
       <i className={s.bg} data-bg />
-      <canvas ref={flyCv} className={s.canvas} />
-      <canvas ref={sphCv} className={s.canvas} style={{ opacity: 0 }} />
+      <canvas ref={cv} className={s.canvas} />
       <i className={s.reticle} data-reticle />
       <div className={`${s.row} ${s.top}`} data-ui>
-        <span><span className={s.signal}>●</span> <span ref={statusEl}>Traversing archive</span></span>
+        <span><span className={s.signal}>●</span> <span ref={statusEl}>Tracing the pipeline</span></span>
         <span className={s.meta}>Portfolio · Baku · v2</span>
       </div>
       <div className={`${s.row} ${s.bot}`} data-ui>
         <span className={s.status}>
-          <span ref={passEl}>Passing <span ref={unitEl} className={s.fg}>—</span></span>
-          <span ref={convEl} hidden>Converging — sampling the archive</span>
+          <span ref={codeEl} className={s.signal} /> <span ref={passEl} className={s.fg}>Entering the pipeline</span>
         </span>
         <span className={`${s.fg} ${s.pct}`}><span ref={pctEl}>000</span> %</span>
       </div>

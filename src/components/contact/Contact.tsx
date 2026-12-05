@@ -1,8 +1,11 @@
 "use client";
 
+import { useRef } from "react";
+import { useKinetic } from "@/components/motion/kinetic";
 import { CHANNELS, NAME, REPLY, STATUS, TOPICS } from "./data";
 import { Hidden, useContact } from "./useContact";
 import Foot from "./Foot";
+import Ripple from "./Ripple";
 import s from "./contact.module.css";
 
 const FIRST = NAME.split(" ")[0];
@@ -10,16 +13,19 @@ const FIRST = NAME.split(" ")[0];
 /**
  * 05 Contact — "Letter" (chosen from the Contact prototypes). A sentence in large type with the fields set
  * into it as blanks, then the brief. Posts to the server action in ./action.ts (EmailJS from the
- * server; keys in env). Contact is the last section, so it ends with the site footer.
+ * server; keys in env). Behind it, a ripple field (./Ripple). Contact is the last section, so it ends with the site footer.
  */
 export default function Contact() {
   const { state, action, pending, err, val, formKey } = useContact();
   const bad = Object.values(state.errors ?? {});
+  const root = useRef<HTMLElement>(null);
+  useKinetic(root);
 
   return (
-    <section id="contact" className={s.sec}>
+    <section id="contact" ref={root} className={s.sec}>
+      <Ripple sent={state.status === "ok" ? state.at : 0} />
       <header className={s.head}>
-        <p className={s.kicker}><span className={s.sig}>■</span> 05 — Contact</p>
+        <p className={s.kicker}><span className={s.sig}>■</span> <span data-decode>05 — Contact</span></p>
         <p className={`${s.mono} ${s.meta}`}><span className={s.pulse} />{STATUS} · {REPLY}</p>
       </header>
 
@@ -47,7 +53,7 @@ export default function Contact() {
         </label>
 
         <div className={s.sign}>
-          <button type="submit" className={s.send} disabled={pending}>
+          <button type="submit" className={s.send} disabled={pending} data-mag>
             {pending ? "Sealing…" : "Send the letter"} <span aria-hidden="true">→</span>
           </button>
           <div className={s.notes} aria-live="polite">

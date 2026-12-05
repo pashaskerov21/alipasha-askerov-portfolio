@@ -11,7 +11,8 @@ export type HeroData = {
   origin: string;
   stack: string[];
   tagline: [string, string];
-  projects: { title: string; category: string }[];
+  /** the archive on the sphere; `slug` opens the project's file in the Work section */
+  projects: { title: string; category: string; slug: string }[];
 };
 
 export type HeroProps = {

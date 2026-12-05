@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { decode, useKinetic } from "@/components/motion/kinetic";
 import { STATIONS, stamp } from "@/components/pipeline/data";
 import { gsap, useGSAP, reduced } from "@/components/work/kit";
 import s from "./pipeline.module.css";
@@ -32,6 +33,16 @@ export default function Pipeline() {
   const root = useRef<HTMLElement>(null);
   const [i, setI] = useState(0);
   const x = STATIONS[i];
+  const seen = useRef(i);
+  useKinetic(root);
+
+  // the readout decodes each time the station changes (keyed below, so each code is a fresh element)
+  useEffect(() => {
+    if (seen.current === i || reduced()) return;
+    seen.current = i;
+    const tw = gsap.utils.toArray<HTMLElement>("[data-readout]", root.current).map((el) => decode(el, 0.6));
+    return () => tw.forEach((t) => t.kill());
+  }, [i]);
 
   useGSAP(() => {
     const el = root.current!;
@@ -63,10 +74,10 @@ export default function Pipeline() {
     <section id="pipeline" ref={root} className={s.sec}>
       <div className={s.pin} data-pin>
         <div className={s.left}>
-          <p className={s.kicker}><span className={s.sig}>■</span> 02 — Pipeline</p>
+          <p className={s.kicker}><span className={s.sig}>■</span> <span data-decode>02 — Pipeline</span></p>
           <Year y={Math.floor(x.from)} />
           <p className={`${s.mono} ${s.now}`}>
-            <b>{x.code}</b><span>{stamp(x.from)} → {x.to ? stamp(x.to) : "now"}</span>
+            <b key={x.code} data-readout>{x.code}</b><span key={`t-${x.code}`} data-readout>{stamp(x.from)} → {x.to ? stamp(x.to) : "now"}</span>
             {x.status === "live" && <span className={s.live}>● Running</span>}
           </p>
           <ol className={s.ticks} aria-hidden>

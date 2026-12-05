@@ -53,6 +53,10 @@
 .big { margin-top: 14px; font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: clamp(40px, 4.6vw, 76px); font-weight: 700; letter-spacing: calc(-0.045em * var(--track-k, 1)); line-height: 0.95; }
 .mix { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 20px; }
 .mix b { color: var(--fg); font-weight: 400; }
+/* a kind of work: lights its region on the sphere */
+.kind { padding: 0; background: none; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; transition: color 0.3s; }
+.kind:hover, .kind:focus-visible { color: var(--fg); outline: 0; }
+.kind[data-on] { color: var(--signal); }
 .enter { display: inline-flex; gap: 10px; margin-top: 28px; padding-bottom: 6px; color: var(--fg); border-bottom: 1px solid var(--signal); }
 .enter span { color: var(--signal); }
 
@@ -74,6 +78,9 @@
 .tag[data-flip="true"] .label { left: auto; right: 26px; padding: 0 12px 0 0; border-left: 0; border-right: 1px solid var(--signal); text-align: right; }
 @keyframes read { from { opacity: 0; translate: 0 6px; } }
 .unit { color: var(--signal); white-space: nowrap; }
+.go { font-family: var(--font-mono), monospace; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg); margin-top: 2px; }
+.goT { display: none; }
+@media (hover: none) { .goM { display: none; } .goT { display: inline; } }
 .label b { font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: 18px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
 
 @media (max-width: 899px) {

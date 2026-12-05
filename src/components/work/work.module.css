@@ -35,7 +35,6 @@
 /* symmetric rows: 6 + 6, then 4 + 4 + 4; every visual is 16:10, so a row is one height */
 .frame[data-slug="adu-ai-advisor"], .frame[data-slug="ai-center"] { grid-column: span 6; }
 .frame[data-slug="ekspertiza"], .frame[data-slug="safaroff"], .frame[data-slug="pdp"] { grid-column: span 4; }
-.frame[data-static] { cursor: default; }
 .frame:focus-visible { outline: 1px solid var(--signal); outline-offset: 6px; }
 
 /* every visual is 16:10 */

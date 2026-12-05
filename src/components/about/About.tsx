@@ -6,6 +6,7 @@ import Info from "@/data/Information";
 import { CV, FACTS, KEYWORDS, LINKS, MANIFESTO, NAME, PORTRAIT, PRINCIPLES } from "./data";
 import { gsap, useGSAP, reduced } from "@/components/work/kit";
 import s from "./about.module.css";
+import { useKinetic } from "@/components/motion/kinetic";
 
 const now = Info.experience[0];
 
@@ -17,6 +18,7 @@ const now = Info.experience[0];
  */
 export default function About() {
   const root = useRef<HTMLElement>(null);
+  useKinetic(root);
 
   useGSAP(() => {
     if (reduced()) return;
@@ -32,7 +34,7 @@ export default function About() {
   return (
     <section id="about" ref={root} className={s.sec}>
       <header className={s.head}>
-        <p className={s.kicker}><span className={s.sig}>■</span> 04 — About</p>
+        <p className={s.kicker}><span className={s.sig}>■</span> <span data-decode>04 — About</span></p>
       </header>
 
       <p className={s.text} data-text>
@@ -52,7 +54,7 @@ export default function About() {
           <div className={s.info}>
             <dl className={s.facts} data-rv>{FACTS.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}</dl>
             <p className={s.links} data-rv>
-              <a className={s.cv} href={CV} download>Download CV ↓</a>
+              <a className={s.cv} href={CV} download data-mag>Download CV ↓</a>
               {LINKS.map((l) => (
                 <a key={l.short} href={l.href} target={l.href.startsWith("mailto:") ? undefined : "_blank"} rel="noreferrer">{l.label} ↗</a>
               ))}

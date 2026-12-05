@@ -1,0 +1,2 @@
+/* one letter of an assembled title: it moves on its own and eases into orange under the pointer */
+.ch { display: inline-block; transition: color 0.3s; will-change: transform; }

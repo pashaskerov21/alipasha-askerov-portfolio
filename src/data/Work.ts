@@ -14,6 +14,39 @@ const shots = (slug: string, ...parts: "d1"[]): WorkShots =>
 
 const LEGACY_SHOTS = new Set(["inaye", "lucky", "sevgile", "amal", "meladora"]);
 
+/** Archive files: what each site is and what it offers (read off the site itself), then what I did on it. */
+const ARCHIVE_ABOUT: Record<string, string> = {
+  livementors: "Site for the LiveMentors dental charity conference in Baku: speakers, programme, registration with a countdown, sponsors and a report, in Azerbaijani, English and Russian.",
+  geoenergypro: "Corporate site for Geo Energy Pro, a land surveying and mapping company: services, projects, news and a survey request, in English and Russian.",
+  sobsan: "Online store for Sobsan paints and building materials: a catalogue by category, cart, favourites, product comparison, and a light and a dark theme.",
+  bmi: "Site for the Business Management Institute: trainings, trainers, events and news, with an application form and search, in Azerbaijani and English.",
+  dayaq: "Site for the Dayaq charity, which brings dental care to people who could not afford it: aid applications, partners, gallery and reports, in three languages.",
+  lucky: "Online store for Lucky office supplies: categories, new arrivals, discounts and best sellers, with search, cart, favourites and accounts.",
+  bashkent: "Site for the Başkent restaurant: branches, dishes, menu, gallery, reviews and table reservations.",
+  meladora: "Corporate site for Mela Dora, an agricultural producer: its orchards, its produce (vegetables, grain, fruit), services and social responsibility work.",
+  mebello: "Furniture store for Mebello: shopping by room, timed deals with a countdown, popular products, cart and favourites, in three languages.",
+  viona: "Furniture store for Viona Mebel: shopping by room, deals, popular products, cart and favourites, in three languages.",
+  supertoys: "Toy store for Supertoys: a catalogue for boys and for girls, shopping by age, campaigns and a gift finder, with cart and favourites.",
+  inaye: "Site for the İnayə charity: activities, aid applications, gallery and reports, with donations to a chosen cause or of a set amount.",
+  geoenjenerik: "Corporate site for Geo Enjenerik, a geological survey and seismic data company: services, projects and gallery, in Turkish, English and Russian.",
+  toba: "Bike shop for Toba: bicycles, helmets, clothing, parts and repair, with cart, favourites and product comparison.",
+  agrowest: "Corporate site for Agrowest Fruits, a fruit and farm produce company.",
+  aurum: "Corporate site for Aurum Offshore Systems, a marine company: services, floating structures, blog and gallery, in three languages.",
+  futureart: "Corporate site for Future Art, a construction company: services, projects, references and a downloadable PDF profile, in three languages.",
+  rbe: "One-page site for RBE Company, which installs industrial cranes, valves and pipelines, with its contacts and a map.",
+  akc: "Site for the Azerbaijan Cardiology Society's conference: abstracts and clinical cases, lecturers, accommodation, and a programme filtered by day and hall.",
+  sevgile: "Site for Sevgi ilə, a charity of volunteer dentists: the volunteer doctors and technicians, volunteer sign-up, reports, partners, blog and FAQ.",
+  amal: "Site for the Amal charity: projects, services, gallery and reports, with donations and volunteer sign-up.",
+  mlimport: "Corporate site for ML Import Group, a dealer of construction and finishing materials: services, products and careers.",
+  icx: "Site for ICX International Days, a dental conference in Baku: lecturers, programme, venue and registration, in three languages.",
+  zefer: "Site for the Zəfər international implantology conference: lecturers, programme, venue and registration.",
+};
+const ROLE_LINE: Record<string, string> = {
+  Frontend: "Built the front end.",
+  Backend: "Built the back end.",
+  Fullstack: "Built both the front end and the back end.",
+};
+
 const LATIF ={ name: "Lətif Kərim", role: "Design Team Lead" };
 const SANAN = { name: "Sənan Tağıyev", role: "Senior Backend Developer" };
 const MIKAYIL = { name: "Mikayıl Kərimov", role: "Project Manager" };
@@ -245,7 +278,7 @@ const WorkData: WorkItem[] = [
     kind,
     role,
     stack: [...stack],
-    summary: `${kind} — ${role.toLowerCase()}.`,
+    summary: `${ARCHIVE_ABOUT[slug] ?? `${kind}.`} ${ROLE_LINE[role]}`,
     links: href ? [{ label: href.includes("netlify") || href.includes("vercel") ? "Staging" : "Live", href }] : [],
     status: !href ? "offline" : href.includes("netlify") || href.includes("vercel") ? "staging" : "live",
     // these use their older screenshots, under a new name so the image cache can't serve the previous file

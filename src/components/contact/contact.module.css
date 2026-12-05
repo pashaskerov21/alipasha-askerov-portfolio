@@ -1,5 +1,11 @@
 /* 05 Contact — "Letter" */
 .sec { position: relative; border-top: 1px solid var(--line); padding: 120px 28px 28px; }
+/* the ripple field sits behind everything in the section and fades out before the footer */
+.field {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 0;
+  mask-image: linear-gradient(transparent, #000 12%, #000 62%, transparent 88%);
+}
+.sec > :not(.field) { position: relative; z-index: 1; }
 .mono, .kicker { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
 .kicker { color: var(--dim); }
 .sig { color: var(--signal); margin-right: 6px; }
