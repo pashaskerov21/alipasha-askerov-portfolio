@@ -24,16 +24,26 @@ export type SendState = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/**
+ * The email body: the letter exactly as the form reads, then the brief if one was written.
+ * "from <company>" only when a company was given.
+ */
+function compose(v: { name: string; email: string; message: string; company: string; topic: string }) {
+  const from = v.company ? ` from ${v.company}` : "";
+  const topic = (v.topic || "something else").toLowerCase();
+  const letter = `Hi Alipasha, I'm ${v.name}${from}. I'd like to talk about ${topic}. You can reach me at ${v.email}.`;
+  return v.message ? `${letter}\n\nThe brief:\n${v.message}` : letter;
+}
+
 export async function sendMessage(_prev: SendState, form: FormData): Promise<SendState> {
   const get = (k: string) => String(form.get(k) ?? "").trim();
   const values = { name: get("name"), email: get("email"), message: get("message"), company: get("company"), topic: get("topic") };
   const at = Date.now();
 
-  // no length rules: only that the fields are not empty and the address can be answered
+  // only the name and an address to answer are required; the brief is optional
   const errors: SendState["errors"] = {};
   if (!values.name) errors.name = "Your name, please.";
   if (!EMAIL.test(values.email)) errors.email = "An email I can answer to.";
-  if (!values.message) errors.message = "Write a message, please.";
   if (Object.keys(errors).length) return { status: "error", note: "Check the marked fields.", errors, values, at };
 
   // bots fill the hidden honeypot field; they get a quiet "sent" and nothing goes out
@@ -64,11 +74,12 @@ export async function sendMessage(_prev: SendState, form: FormData): Promise<Sen
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...env,
-        // the names the old EmailJS template already uses, plus the new optional ones
+        // the names the EmailJS template already uses; user_message carries the whole letter
         template_params: {
           user_name: values.name,
           user_email: values.email,
-          user_message: values.message,
+          user_message: compose(values),
+          brief: values.message || "—",
           company: values.company || "—",
           topic: values.topic || "—",
         },

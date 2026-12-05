@@ -42,7 +42,7 @@ export default function Contact() {
         </p>
 
         <label className={s.brief}>
-          <span className={s.kicker}>The brief</span>
+          <span className={s.kicker}>The brief <span className={s.opt}>(optional)</span></span>
           <textarea name="message" autoComplete="off" rows={4} placeholder="A few lines about what you need, and when." defaultValue={val("message")} aria-invalid={!!err("message")} />
         </label>
 
