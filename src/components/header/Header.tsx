@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import Link from "next/link";
 import s from "./header.module.css";
 import { useKinetic } from "@/components/motion/kinetic";
 import { ALL, NAV, pad3, type HeaderProps } from "./data";
@@ -10,7 +11,8 @@ import { jump, scramble, useActiveSection, useBakuTime, useMenu, useScroll } fro
  * Site header. Desktop: a control-room bar split into instrument cells; scroll
  * progress runs along its bottom edge and labels decode on hover. Mobile: the
  * same bar, compact; the menu unfolds below it as the site's pipeline —
- * passed, current and upcoming sections — with Email / CV / GitHub.
+ * passed, current and upcoming sections — with Email / CV / GitHub and the
+ * playground (the firing range) on its own row.
  */
 export default function Header({ cv, socials }: HeaderProps) {
   const active = useActiveSection();
@@ -53,6 +55,9 @@ export default function Header({ cv, socials }: HeaderProps) {
             </a>
           ))}
         </nav>
+        <Link href="/playground" className={`${s.cell} ${s.play}`} onMouseEnter={(e) => scramble(e.currentTarget.lastElementChild as HTMLElement)}>
+          <i className={s.tri} /> <span>Playground</span>
+        </Link>
         <div className={`${s.cell} ${s.clock}`}>
           <span className={s.dim}>Baku</span> <span className={s.fg}>{time}</span> <span className={`${s.dim} ${s.tz}`}>GMT+4</span>
         </div>
@@ -95,6 +100,7 @@ export default function Header({ cv, socials }: HeaderProps) {
               {mail && <a href={mail.href}>Email</a>}
               <a href={cv} target="_blank" rel="noreferrer" data-mag>CV ↓</a>
               {github && <a href={github.href} target="_blank" rel="noreferrer">GitHub ↗</a>}
+              <Link href="/playground" className={s.playRow}><i className={s.tri} /> Playground · Range</Link>
             </div>
           </div>
         </div>

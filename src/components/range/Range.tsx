@@ -1,0 +1,327 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from "react";
+import Link from "next/link";
+import { createRange, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
+import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
+import s from "./range.module.css";
+
+/** a media query as state (null on the server) */
+const useMedia = (q: string) =>
+  useSyncExternalStore(
+    (cb) => { const m = matchMedia(q); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
+    () => matchMedia(q).matches,
+    () => null,
+  );
+// a mouse (pointer lock) and room for the HUD; or a touch screen, held sideways, with on-screen buttons
+const DESKTOP = "(hover: hover) and (pointer: fine) and (min-width: 900px)";
+const TOUCH = "(pointer: coarse)";
+
+/** on a phone: the whole screen, turned sideways and held there (Android; iOS lets a page do neither) */
+type Orient = ScreenOrientation & { lock?: (o: "landscape") => Promise<void> };
+const canFull = () => typeof document !== "undefined" && !!document.documentElement.requestFullscreen;
+const landscape = () => {
+  const d = document.documentElement;
+  if (document.fullscreenElement || !d.requestFullscreen) return;
+  d.requestFullscreen({ navigationUI: "hide" })
+    .then(() => (screen.orientation as Orient).lock?.("landscape"))
+    .catch(() => { /* refused: the player turns the phone */ });
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const clock = (t: number) => `${pad(Math.floor(t / 60))}:${pad(Math.floor(t % 60))}.${Math.floor((t * 10) % 10)}`;
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+/** how hard the muzzle climbs per shot */
+const recoilLabel = (w: Weapon) => (w.recoil.up < 0.007 ? "Low" : w.recoil.up < 0.009 ? "Medium" : "High");
+/** Playground 01 — Range: a firing range drawn in particles. */
+export default function Range() {
+  const desktop = useMedia(DESKTOP);
+  const touch = useMedia(TOUCH);
+  if (desktop === null || touch === null) return <main className={s.root} />;
+  if (touch) return <Game touch />;
+  if (!desktop) {
+    return (
+      <main className={s.root}>
+        <div className={s.note}>
+          <p className={s.kicker}>Playground — 01</p>
+          <h1 className={s.title}>Range</h1>
+          <p>The range needs a wider window. Make it larger, or open it on a phone held sideways.</p>
+          <Link href="/" className={s.back}>← Back to the site</Link>
+        </div>
+      </main>
+    );
+  }
+  return <Game touch={false} />;
+}
+
+/**
+ * On a phone, over the round: a thumb anywhere drags the view; on the left, the sight and the reload;
+ * on the right, the trigger (hold for auto; slide it to steer while firing); top left, pause and sound.
+ */
+function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud; muted: boolean }) {
+  const looks = useRef(new Map<number, { x: number; y: number; fire: boolean }>());
+  const [fire, setFire] = useState(false);
+  const down = (e: RPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+    const en = eng.current;
+    if (!en) return;
+    if (act === "aim") return en.toggleAim();
+    if (act === "reload") return en.reloadNow();
+    if (act === "pause") return en.pause();
+    if (act === "mute") return en.toggleMute();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, fire: act === "fire" });
+    if (act === "fire") { en.trigger(true); setFire(true); }
+  };
+  const move = (e: RPointerEvent<HTMLDivElement>) => {
+    const p = looks.current.get(e.pointerId);
+    if (!p) return;
+    eng.current?.touchLook(e.clientX - p.x, e.clientY - p.y);
+    p.x = e.clientX; p.y = e.clientY;
+  };
+  const up = (e: RPointerEvent<HTMLDivElement>) => {
+    const p = looks.current.get(e.pointerId);
+    looks.current.delete(e.pointerId);
+    if (p?.fire && ![...looks.current.values()].some((x) => x.fire)) { eng.current?.trigger(false); setFire(false); }
+  };
+  return (
+    <div className={s.pad} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <div className={s.padTop}>
+        <button type="button" data-act="pause" aria-label="Pause"><i /><i /></button>
+        <button type="button" data-act="mute">{muted ? "Sound off" : "Sound on"}</button>
+      </div>
+      <div className={s.padLeft}>
+        <button type="button" data-act="reload" className={s.padReload} disabled={hud.reloading || hud.ammo >= hud.mag}>
+          {hud.reloading ? "··" : "R"}<span>Reload</span>
+        </button>
+        <button type="button" data-act="aim" className={s.padAim} aria-pressed={hud.aim}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 1v6M12 17v6M1 12h6M17 12h6" /></svg>
+          <span>Aim</span>
+        </button>
+      </div>
+      <button type="button" data-act="fire" className={s.padFire} aria-pressed={fire} aria-label="Fire">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4l1 2v12H8V9l1-2z" /></svg>
+        <span>Fire</span>
+      </button>
+    </div>
+  );
+}
+
+function Game({ touch }: { touch: boolean }) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+  const eng = useRef<RangeEngine | null>(null);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [load, setLoad] = useState(0);
+  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false });
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [count, setCount] = useState<number | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [best, setBest] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [weapon, setWeapon] = useState<WeaponId>("ak74");
+  // the scopes are shelved for now: the rifle is aimed over its own iron sights
+  const optic: OpticId = "iron";
+  const [secs, setSecs] = useState<RoundSecs>(60);
+  const [mode, setMode] = useState<ModeId>("medium");
+  const [marker, setMarker] = useState<{ id: number; head: boolean } | null>(null);
+  useEffect(() => {
+    const e = createRange(cv.current!, hudRef.current!, {
+      phase: setPhase,
+      load: setLoad,
+      hud: setHud,
+      hit: (h) => {
+        setHits((l) => [...l.slice(-4), h]);
+        setMarker({ id: h.id, head: h.head });
+        setTimeout(() => setHits((l) => l.filter((x) => x.id !== h.id)), 950);
+      },
+      count: setCount,
+      result: setResult,
+      best: setBest,
+      muted: setMuted,
+      error: setError,
+    }, touch);
+    eng.current = e;
+    if (process.env.NODE_ENV === "development") (window as unknown as { __range?: RangeEngine }).__range = e;
+    return () => {
+      e.dispose(); eng.current = null;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, [touch]);
+
+  // a phone turned upright mid-round: the round waits
+  const portrait = useMedia("(orientation: portrait)") === true && touch;
+  useEffect(() => { if (portrait) eng.current?.pause(); }, [portrait]);
+
+  // the armory's choices go to the engine as they change
+  useEffect(() => { eng.current?.configure({ weapon, optic, secs, mode }); }, [weapon, optic, secs, mode]);
+  const w = weaponById(weapon);
+  const md = modeById(mode);
+  const setupLine = `${w.name} · ${md.label} · ${secs}s`;
+  const inRound = phase === "countdown" || phase === "live" || phase === "paused";
+  const start = () => { if (touch) landscape(); setResult(null); eng.current?.start(); };
+  const resume = () => { if (touch) landscape(); eng.current?.resume(); };
+
+  return (
+    <main className={s.root} data-phase={phase} data-optic={optic} data-touch={touch ? "" : undefined}>
+      <canvas ref={cv} className={s.canvas} aria-label="The range" />
+
+      {/* ───── HUD ───── */}
+      <div ref={hudRef} className={s.hud} data-on={inRound ? "" : undefined} aria-hidden={!inRound}>
+        <div className={s.cross} data-aim={hud.aim ? "" : undefined}><i /><i /><i /><i /></div>
+        {marker && <div key={marker.id} className={s.marker} data-head={marker.head ? "" : undefined}><i /><i /></div>}
+        <div className={s.vignette} />
+
+        <div className={s.topBar}>
+          <span>Range · {setupLine}</span>
+          <b className={s.time}>{clock(hud.time)}</b>
+          <span className={s.score}>
+            <b>{hud.score.toLocaleString("en-US")}</b>
+            <i data-on={hud.mult > 1 ? "" : undefined}>×{hud.mult} · streak {hud.streak}</i>
+          </span>
+        </div>
+        <div className={s.ammo} data-low={hud.ammo <= 5 ? "" : undefined}>
+          <b>{hud.reloading ? "··" : pad(hud.ammo)}</b><span>/ {hud.mag}</span>
+          <i>{hud.reloading ? "Reloading" : hud.ammo === 0 ? (touch ? "Reload" : "Press R") : w.caliber}</i>
+        </div>
+        <div className={s.pops}>
+          {hits.map((h) => (
+            <p key={h.id} data-head={h.head ? "" : undefined}>
+              <b>+{h.points}</b> {h.head ? "Head" : "Body"} · {h.dist} m{h.mult > 1 && <> · ×{h.mult}</>}
+            </p>
+          ))}
+        </div>
+        {count !== null && <div key={count} className={s.count}>{count === 0 ? "Go" : count}</div>}
+        {!touch && <button type="button" className={s.mute} onClick={() => eng.current?.toggleMute()} tabIndex={-1}>{muted ? "Sound off" : "Sound on"} · M</button>}
+      </div>
+      {touch && inRound && phase !== "paused" && <Pad eng={eng} hud={hud} muted={muted} />}
+
+      {/* ───── armory ───── */}
+      {(phase === "armory" || phase === "loading") && (
+        <div className={s.armory}>
+          <header className={s.bar}>
+            <Link href="/" className={s.back}>← Back to the site</Link>
+            <span>Playground — 01</span>
+            <span>Drag the rifle to turn it</span>
+          </header>
+
+          <section className={s.panel}>
+            <p className={s.kicker}>Range</p>
+            <h1 className={s.title}>Steel at 8 to 75 m.</h1>
+            <p className={s.lede}>A firing range drawn in particles. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier.</p>
+
+            <ul className={s.weapons}>
+              {WEAPONS.map((x) => (
+                <li key={x.id}>
+                  <button type="button" disabled={!x.model} aria-pressed={weapon === x.id} onClick={() => setWeapon(x.id)}>
+                    <b>{x.name}</b>
+                    <span>{x.model ? x.kind : "Awaiting model"}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className={s.side}>
+            <dl className={s.spec}>
+              <div><dt>Calibre</dt><dd>{w.caliber}</dd></div>
+              <div><dt>Rate of fire</dt><dd>{w.rpm} rpm</dd></div>
+              <div><dt>Magazine</dt><dd>{w.mag} rounds</dd></div>
+              <div><dt>Reload</dt><dd>{w.reload.toFixed(1)} s<i> · {w.reloadEmpty.toFixed(2).replace(/0$/, "")} s empty</i></dd></div>
+              <div><dt>Recoil</dt><dd>{recoilLabel(w)}<i> · {w.recoil.side < 0.0022 ? "steady" : w.recoil.side > 0.0033 ? "wanders" : "some drift"}</i></dd></div>
+              <div><dt>Aim speed</dt><dd>{Math.round(200 * w.handling)} ms<i> · {w.handling < 0.9 ? "fast" : w.handling > 1.2 ? "slow" : "standard"}</i></dd></div>
+            </dl>
+
+            <div className={s.opt}>
+              <span>Difficulty</span>
+              <div>{MODES.map((m) => <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.label}</button>)}</div>
+              <p>{md.note}</p>
+            </div>
+            <div className={s.opt}>
+              <span>Round</span>
+              <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r}s</button>)}</div>
+            </div>
+
+            <p className={s.best}>Best · {setupLine} <b>{best.toLocaleString("en-US")}</b></p>
+            <button type="button" className={s.start} disabled={phase !== "armory"} onClick={start}>
+              {phase === "loading" ? `Loading ${Math.round(load * 100)}%` : <>Start <span>→</span></>}
+            </button>
+            {error && <p className={s.error}>{error}</p>}
+          </section>
+
+          <footer className={s.foot}>
+            {touch ? (
+              <ul className={s.keys}>
+                <li><kbd>Drag</kbd> aim</li>
+                <li><kbd>Fire</kbd> hold · slide to steer</li>
+                <li><kbd>Aim</kbd> sight</li>
+                <li><kbd>R</kbd> reload</li>
+              </ul>
+            ) : (
+              <ul className={s.keys}>
+                <li><kbd>Mouse</kbd> aim</li>
+                <li><kbd>Left</kbd> fire · hold for auto</li>
+                <li><kbd>Right</kbd> sight</li>
+                <li><kbd>R</kbd> reload</li>
+                <li><kbd>Esc</kbd> pause</li>
+              </ul>
+            )}
+            {w.credit && (
+              <p className={s.credit}>
+                Rifle: <a href={w.credit.url} target="_blank" rel="noreferrer">{w.credit.title}</a> by {w.credit.author} · {w.credit.license}
+              </p>
+            )}
+          </footer>
+        </div>
+      )}
+
+      {/* ───── paused ───── */}
+      {phase === "paused" && (
+        <div className={s.modal}>
+          <p className={s.kicker}>Paused</p>
+          <h2 className={s.title}>{clock(hud.time)} left</h2>
+          <div className={s.actions}>
+            <button type="button" className={s.start} onClick={resume}>Resume <span>→</span></button>
+            <button type="button" className={s.ghost} onClick={() => eng.current?.armory()}>Quit to the armory</button>
+          </div>
+          {error && <p className={s.error}>{error}</p>}
+        </div>
+      )}
+
+      {/* ───── result ───── */}
+      {phase === "over" && result && (
+        <div className={s.modal}>
+          <p className={s.kicker}>Round over · {setupLine}</p>
+          <h2 className={s.title}>{result.score.toLocaleString("en-US")}{result.isBest && <em>New best</em>}</h2>
+          <dl className={s.stats}>
+            <div><dt>Accuracy</dt><dd>{pct(result.accuracy)}<i>{result.hits} / {result.shots}</i></dd></div>
+            <div><dt>Head</dt><dd>{pct(result.headRate)}<i>{result.heads} plates</i></dd></div>
+            <div><dt>Best streak</dt><dd>{result.bestStreak}</dd></div>
+            <div><dt>Longest hit</dt><dd>{result.longest} m</dd></div>
+            <div><dt>Best</dt><dd>{result.best.toLocaleString("en-US")}</dd></div>
+          </dl>
+          <div className={s.actions}>
+            <button type="button" className={s.start} onClick={start}>Retry <span>→</span></button>
+            <button type="button" className={s.ghost} onClick={() => eng.current?.armory()}>Change setup</button>
+            <Link href="/" className={s.ghost}>Back to the site</Link>
+          </div>
+          {error && <p className={s.error}>{error}</p>}
+        </div>
+      )}
+
+      {/* ───── a phone held upright ───── */}
+      {portrait && (
+        <div className={s.rotate}>
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="10" width="20" height="36" /><path d="M14 52a22 22 0 0 0 36 0M50 52l-1-7M50 52l-7 0" /></svg>
+          <p className={s.kicker}>Range</p>
+          <h2 className={s.title}>Turn your phone sideways.</h2>
+          <p>The range plays in landscape, with the fire button on the right and the sight on the left.</p>
+          {canFull() && <button type="button" className={s.start} onClick={landscape}>Full screen <span>→</span></button>}
+          <Link href="/" className={s.back}>← Back to the site</Link>
+        </div>
+      )}
+    </main>
+  );
+}

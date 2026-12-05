@@ -212,6 +212,7 @@ export function latentArchiveEngine(
   /* ---------- layout ---------- */
   let W = 0, H = 0, visW = 0, px2w = 0;
   const layoutName = () => {
+    if (W < 1 || H < 1) return;
     const family = getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim() || "sans-serif";
     const c = document.createElement("canvas");
     const cw = Math.ceil(W), ch = Math.ceil(H);
@@ -284,6 +285,8 @@ export function latentArchiveEngine(
   let clear = { top: 0, bottom: 0 };
   const fit = () => {
     const r = canvas.getBoundingClientRect();
+    // collapsed for a moment (leaving the page, a hidden tab): keep the last layout, the observer calls again once it has a size
+    if (r.width < 1 || r.height < 1) return;
     W = r.width; H = r.height;
     renderer.setSize(W, H, false);
     camera.aspect = W / H;

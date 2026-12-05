@@ -1,0 +1,259 @@
+/* Playground 01 — Range. The page is the range: a full-screen canvas with the HUD and panels on top. */
+
+.root {
+  position: fixed; inset: 0; overflow: hidden; background: var(--bg); color: var(--fg);
+  font-family: var(--font-sans), sans-serif; user-select: none;
+}
+.canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.kicker { font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--signal); }
+.title {
+  font-family: var(--font-display), sans-serif; font-weight: 600; font-size: clamp(34px, 3.6vw, 56px);
+  line-height: 1; letter-spacing: -0.02em;
+}
+.title em { margin-left: 18px; font: 500 12px/1 var(--font-mono), monospace; letter-spacing: 0.14em; text-transform: uppercase; font-style: normal; color: var(--bg); background: var(--signal); padding: 7px 9px; vertical-align: middle; }
+.back { font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg); text-decoration: none; }
+.back:hover { color: var(--signal); }
+
+/* phones and touch screens */
+.note { position: absolute; inset: 0; display: grid; align-content: center; gap: 18px; padding: 28px; }
+.note p:not(.kicker) { color: var(--dim); max-width: 32ch; }
+
+/* ───── buttons: square, like the rest of the site ───── */
+.start {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px; padding: 16px 26px;
+  background: var(--signal); border: 1px solid var(--signal); color: var(--bg); cursor: pointer;
+  font-family: var(--font-display), sans-serif; font-size: 18px; font-weight: 600; transition: background 0.3s, color 0.3s;
+}
+.start span { display: inline-block; transition: transform 0.4s; }
+.start:hover:not(:disabled), .start:focus-visible { background: transparent; color: var(--signal); outline: 0; }
+.start:hover span { transform: translateX(5px); }
+.start:disabled { opacity: 0.55; cursor: progress; }
+.ghost {
+  display: inline-flex; align-items: center; padding: 16px 20px; background: none; border: 1px solid var(--line); color: var(--fg); cursor: pointer;
+  font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; transition: border-color 0.3s, color 0.3s;
+}
+.ghost:hover, .ghost:focus-visible { border-color: var(--fg); outline: 0; }
+.error { font: 500 11px/1.4 var(--font-mono), monospace; letter-spacing: 0.06em; color: #ff8a65; }
+
+/* ───── armory ───── */
+.armory {
+  position: absolute; inset: 0; display: grid; padding: 28px 40px 26px;
+  grid-template-columns: minmax(320px, 430px) 1fr minmax(280px, 340px);
+  grid-template-rows: auto 1fr auto; gap: 24px;
+  background: linear-gradient(90deg, rgb(14 14 12 / 0.92) 0, rgb(14 14 12 / 0.55) 34%, transparent 58%, rgb(14 14 12 / 0.6) 82%, rgb(14 14 12 / 0.9));
+  pointer-events: none; /* the open middle lets the mouse through to the rifle (drag to turn it) */
+}
+.armory > * { pointer-events: auto; }
+.root[data-phase="armory"] .canvas { cursor: grab; }
+.root[data-phase="armory"] .canvas:active { cursor: grabbing; }
+.bar {
+  grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid var(--line);
+  font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim);
+}
+.panel { grid-column: 1; align-self: center; display: grid; gap: 22px; }
+.lede { color: var(--dim); font-size: 15px; line-height: 1.55; max-width: 38ch; }
+.weapons { list-style: none; display: grid; border-top: 1px solid var(--line); }
+.weapons button {
+  width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 16px 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--fg); cursor: pointer; text-align: left;
+}
+.weapons b { font-family: var(--font-display), sans-serif; font-size: 22px; font-weight: 600; transition: color 0.3s; }
+.weapons span { font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.weapons button[aria-pressed="true"] b { color: var(--signal); }
+.weapons button[aria-pressed="true"] span::before { content: "● "; color: var(--signal); }
+.weapons button:hover:not(:disabled) b { color: var(--signal); }
+.weapons button:disabled { cursor: not-allowed; opacity: 0.4; }
+
+.side { grid-column: 3; align-self: center; display: grid; gap: 22px; }
+.spec { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.spec div { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.spec dt, .opt > span, .best { font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.spec dd { margin-top: 7px; font-size: 15px; }
+.spec dd i { font-style: normal; color: var(--dim); font-size: 12px; }
+.opt { display: grid; gap: 10px; }
+.opt div { display: flex; }
+.opt p { font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: 0.06em; color: var(--dim); }
+.opt button {
+  flex: 1; padding: 11px 8px; background: none; border: 1px solid var(--line); color: var(--dim); cursor: pointer;
+  font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.08em; transition: color 0.3s, border-color 0.3s, background 0.3s;
+}
+.opt button + button { border-left: 0; }
+.opt button:hover { color: var(--fg); }
+.opt button[aria-pressed="true"] { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.best { display: flex; justify-content: space-between; align-items: baseline; }
+.best b { font-family: var(--font-display), sans-serif; font-size: 22px; color: var(--fg); letter-spacing: 0; }
+
+.foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+.keys { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 22px; font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.keys kbd { font: inherit; color: var(--fg); border: 1px solid var(--line); padding: 4px 6px; margin-right: 6px; }
+.credit { font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: 0.06em; color: rgb(232 230 225 / 0.4); text-align: right; }
+.credit a { color: inherit; }
+.credit a:hover { color: var(--fg); }
+
+/* ───── HUD ───── */
+.hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; --gap: 12px; --ads: 0; }
+.hud[data-on] { opacity: 1; }
+
+.cross { position: absolute; left: 50%; top: 50%; opacity: calc(1 - var(--ads) * 1.6); }
+.cross i { position: absolute; background: var(--fg); box-shadow: 0 0 0 1px rgb(14 14 12 / 0.6); }
+.cross i:nth-child(1) { width: 2px; height: 9px; left: -1px; bottom: var(--gap); }
+.cross i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--gap); }
+.cross i:nth-child(3) { width: 9px; height: 2px; top: -1px; right: var(--gap); }
+.cross i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--gap); }
+
+/* a hit: a small X at the centre (orange for the head) */
+.marker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: mark 0.32s ease-out forwards; }
+.marker i { position: absolute; left: -9px; top: -1px; width: 18px; height: 2px; background: var(--fg); }
+.marker i:first-child { transform: rotate(45deg); }
+.marker i:last-child { transform: rotate(-45deg); }
+.marker[data-head] i { background: var(--signal); }
+@keyframes mark { from { opacity: 1; transform: scale(1.5); } to { opacity: 0; transform: scale(1); } }
+
+/* aiming: the edges of the view darken (the sights draw themselves, on the rifle); through a scope, more */
+.vignette { position: absolute; inset: 0; opacity: calc(var(--ads) * 0.75); background: radial-gradient(ellipse 70% 75% at 50% 50%, transparent 45%, rgb(5 5 4 / 0.7)); }
+.root[data-optic="kashtan"] .vignette, .root[data-optic="pso"] .vignette { opacity: var(--ads); background: radial-gradient(circle at 50% 50%, transparent 0 24vh, rgb(5 5 4 / 0.55) 46vh, rgb(5 5 4 / 0.8)); }
+
+.topBar {
+  position: absolute; left: 32px; right: 32px; top: 24px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start;
+  font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim);
+}
+.time { font-family: var(--font-display), sans-serif; font-size: 30px; font-weight: 600; color: var(--fg); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.score { justify-self: end; display: grid; justify-items: end; gap: 8px; }
+.score b { font-family: var(--font-display), sans-serif; font-size: 30px; font-weight: 600; color: var(--fg); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.score i { font-style: normal; transition: color 0.3s; }
+.score i[data-on] { color: var(--signal); }
+
+.ammo { position: absolute; right: 32px; bottom: 28px; display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 4px 8px; justify-items: end; }
+.ammo b { font-family: var(--font-display), sans-serif; font-size: 54px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.ammo span { font: 500 14px/1 var(--font-mono), monospace; color: var(--dim); }
+.ammo i { grid-column: 1 / -1; font: 500 10px/1 var(--font-mono), monospace; font-style: normal; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.ammo[data-low] b, .ammo[data-low] i { color: var(--signal); }
+
+.pops { position: absolute; left: calc(50% + 34px); top: calc(50% - 70px); display: grid; gap: 4px; }
+.pops p { font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg); animation: pop 0.95s ease-out forwards; }
+.pops b { font-family: var(--font-display), sans-serif; font-size: 18px; letter-spacing: 0; margin-right: 6px; }
+.pops p[data-head] { color: var(--signal); }
+@keyframes pop { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+
+.count {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%);
+  font-family: var(--font-display), sans-serif; font-weight: 600; font-size: 120px; line-height: 1; color: var(--fg);
+  animation: count 0.9s ease-out forwards;
+}
+@keyframes count { from { opacity: 1; transform: translate(-50%, -50%) scale(1.25); } to { opacity: 0; transform: translate(-50%, -50%) scale(0.9); } }
+
+.mute {
+  position: absolute; left: 32px; bottom: 28px; pointer-events: none; background: none; border: 0; color: var(--dim);
+  font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase;
+}
+
+/* ───── pause and result ───── */
+.modal {
+  position: absolute; inset: 0; display: grid; align-content: center; justify-items: start; gap: 22px; padding: 0 max(40px, 12vw);
+  background: rgb(14 14 12 / 0.78); backdrop-filter: blur(3px);
+}
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+.stats { display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)); border-top: 1px solid var(--line); width: min(860px, 100%); }
+.stats div { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); }
+.stats dt { font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.stats dd { margin-top: 10px; font-family: var(--font-display), sans-serif; font-size: 26px; font-weight: 600; display: grid; gap: 6px; }
+.stats i { font: 500 10px/1 var(--font-mono), monospace; font-style: normal; letter-spacing: 0.08em; color: var(--dim); }
+
+/* the crosshair stays hidden while panels are up */
+.root:not([data-phase="live"]):not([data-phase="countdown"]) .cross { display: none; }
+
+/* ───── touch: a phone held sideways ───── */
+.root[data-touch] { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
+.root[data-touch] .canvas { touch-action: none; }
+
+/* the controls over the round: the whole layer is the look pad, the buttons sit on it */
+.pad {
+  position: absolute; inset: 0; touch-action: none;
+  --pl: max(18px, env(safe-area-inset-left)); --pr: max(18px, env(safe-area-inset-right)); --pb: max(16px, env(safe-area-inset-bottom));
+}
+.pad button {
+  display: grid; place-items: center; align-content: center; gap: 4px; padding: 0;
+  background: rgb(14 14 12 / 0.38); border: 1px solid rgb(232 230 225 / 0.38); color: var(--fg);
+  font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase;
+  -webkit-tap-highlight-color: transparent; touch-action: none; transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.pad button span { font-size: 9px; color: var(--dim); }
+.pad svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.pad button:disabled { opacity: 0.35; }
+
+.padTop { position: absolute; left: var(--pl); top: max(14px, env(safe-area-inset-top)); display: flex; gap: 8px; }
+.padTop button { height: 38px; min-width: 38px; padding: 0 12px; }
+.padTop button[data-act="pause"] { display: flex; gap: 4px; padding: 0; width: 38px; }
+.padTop button[data-act="pause"] i { width: 3px; height: 13px; background: currentColor; }
+
+/* left thumb: the sight (big) and the reload above it */
+.padLeft { position: absolute; left: var(--pl); bottom: var(--pb); display: grid; gap: 12px; justify-items: start; }
+.padAim { width: 74px; height: 74px; }
+.padAim[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.padAim[aria-pressed="true"] span { color: var(--bg); }
+.padReload { width: 54px; height: 54px; font-family: var(--font-display), sans-serif !important; font-size: 18px !important; letter-spacing: 0 !important; }
+.padReload span { font-family: var(--font-mono), monospace; letter-spacing: 0.12em; }
+
+/* right thumb: the trigger */
+.padFire {
+  position: absolute; right: var(--pr); bottom: var(--pb); width: 96px; height: 96px;
+  border-color: rgb(255 77 0 / 0.75) !important; color: var(--signal) !important;
+}
+.padFire svg { width: 30px; height: 30px; }
+.padFire span { color: var(--signal) !important; }
+.padFire[aria-pressed="true"] { background: var(--signal); color: var(--bg) !important; }
+.padFire[aria-pressed="true"] span { color: var(--bg) !important; }
+
+/* the HUD makes room for the buttons */
+.root[data-touch] .topBar { left: calc(max(18px, env(safe-area-inset-left)) + 150px); right: max(18px, env(safe-area-inset-right)); top: 14px; }
+.root[data-touch] .topBar > span:first-child { visibility: hidden; }
+.root[data-touch] .time, .root[data-touch] .score b { font-size: 22px; }
+.root[data-touch] .ammo { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 108px); }
+.root[data-touch] .ammo b { font-size: 34px; }
+.root[data-touch] .count { font-size: 88px; }
+
+/* a phone upright: turn it */
+.rotate {
+  position: absolute; inset: 0; z-index: 20; display: grid; align-content: center; justify-items: start; gap: 16px; padding: 32px 28px;
+  background: var(--bg);
+}
+.rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--signal); stroke-width: 1.6; }
+.rotate > p:not(.kicker) { color: var(--dim); max-width: 32ch; line-height: 1.5; }
+.rotate .title { font-size: 34px; }
+
+/* the armory, the pause and the result on a short, wide screen */
+@media (max-height: 560px) {
+  .armory {
+    padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left));
+    grid-template-columns: minmax(200px, 250px) 1fr minmax(250px, 300px); gap: 10px 16px;
+  }
+  .bar { padding-bottom: 10px; font-size: 10px; }
+  .bar > span:nth-child(2) { display: none; }
+  .panel { gap: 10px; align-self: stretch; align-content: center; overflow: auto; }
+  .panel .title { font-size: 22px; }
+  .lede { display: none; }
+  .weapons button { padding: 9px 2px; }
+  .weapons b { font-size: 17px; }
+  .side { gap: 10px; align-self: stretch; align-content: center; overflow: auto; }
+  .spec { grid-template-columns: repeat(3, 1fr); }
+  .spec div { padding: 7px 6px 7px 0; }
+  .spec dd { margin-top: 5px; font-size: 13px; }
+  .spec dd i { display: none; }
+  .opt { gap: 6px; }
+  .opt p { display: none; }
+  .opt button { padding: 9px 6px; }
+  .best b { font-size: 17px; }
+  .side .start { padding: 12px 20px; font-size: 16px; }
+  .foot { padding-top: 8px; }
+  .keys { gap: 6px 14px; }
+  .keys kbd { padding: 3px 5px; }
+
+  .modal { gap: 12px; padding: 16px max(28px, env(safe-area-inset-left)); }
+  .modal .title { font-size: 34px; }
+  .stats { grid-template-columns: repeat(5, 1fr); }
+  .stats div { padding: 9px 10px 9px 0; }
+  .stats dd { margin-top: 6px; font-size: 20px; }
+  .actions { margin-top: 2px; }
+  .actions .start, .actions .ghost { padding: 12px 16px; }
+}

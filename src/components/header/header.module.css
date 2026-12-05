@@ -6,7 +6,7 @@
   height: calc(48px + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   display: grid;
-  grid-template-columns: auto 1fr auto auto auto;
+  grid-template-columns: auto 1fr auto auto auto auto;
   background: rgb(14 14 12 / 0.92);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -46,6 +46,13 @@
 .idx { color: var(--dim); opacity: 0.6; transition: color 0.25s, opacity 0.25s; }
 .link[aria-current] .idx { color: var(--signal); opacity: 1; }
 
+/* the playground: the one way off the page, so it carries the signal colour */
+.play { color: var(--fg); transition: color 0.25s, background 0.25s; }
+.play:hover, .play:focus-visible { color: var(--bg); background: var(--signal); outline: 0; }
+.tri { width: 0; height: 0; border-left: 6px solid var(--signal); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: border-color 0.25s; }
+.play:hover .tri, .play:focus-visible .tri { border-left-color: var(--bg); }
+.playRow { display: none; }
+
 .dot {
   display: inline-block;
   width: 6px;
@@ -74,7 +81,7 @@
 @media (max-width: 899px) {
   .bar { height: calc(52px + env(safe-area-inset-top)); grid-template-columns: 1fr auto auto; }
   .cell { padding: 0 16px; }
-  .nav, .status, .tz { display: none; }
+  .nav, .status, .tz, .play { display: none; }
   .clock { gap: 6px; }
 
   .toggle {
@@ -230,6 +237,7 @@
   }
   .actions a { display: grid; place-items: center; height: 52px; color: var(--fg); }
   .actions a + a { border-left: 1px solid var(--line); }
+  .actions .playRow { grid-column: 1 / -1; display: flex; gap: 10px; justify-content: center; align-items: center; border-left: 0; border-top: 1px solid var(--line); color: var(--signal); }
 
   .scrim {
     display: block;
