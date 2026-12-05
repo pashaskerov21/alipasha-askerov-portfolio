@@ -55,8 +55,8 @@ export default function Range() {
 }
 
 /**
- * On a phone, over the round: a thumb anywhere drags the view; on the left, the sight and the reload;
- * on the right, the trigger (hold for auto; slide it to steer while firing); top left, pause and sound.
+ * On a phone, over the round: a thumb anywhere drags the view; on the left, the trigger (hold for auto;
+ * slide it to steer while firing); on the right, the sight and the reload; top left, pause and sound.
  */
 function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud; muted: boolean }) {
   const looks = useRef(new Map<number, { x: number; y: number; fire: boolean }>());
@@ -88,12 +88,20 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
   return (
     <div className={s.pad} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div className={s.padTop}>
-        <button type="button" data-act="pause" aria-label="Pause"><i /><i /></button>
-        <button type="button" data-act="mute">{muted ? "Sound off" : "Sound on"}</button>
+        <button type="button" data-act="pause" aria-label="Pause">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect className={s.solid} x="3.5" y="2.5" width="3" height="11" /><rect className={s.solid} x="9.5" y="2.5" width="3" height="11" /></svg>
+        </button>
+        <button type="button" data-act="mute" aria-label={muted ? "Sound off" : "Sound on"} aria-pressed={!muted}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path className={s.solid} d="M2 6h3l4-3.5v11L5 10H2z" />
+            {muted ? <path d="M11 6l4 4M15 6l-4 4" /> : <path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6 6 0 0 1 0 9" />}
+          </svg>
+        </button>
       </div>
-      <div className={s.padLeft}>
-        <button type="button" data-act="reload" className={s.padReload} disabled={hud.reloading || hud.ammo >= hud.mag}>
-          {hud.reloading ? "··" : "R"}<span>Reload</span>
+      <div className={s.padRight}>
+        <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" disabled={hud.reloading || hud.ammo >= hud.mag}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" /></svg>
+          <span>{hud.reloading ? "··" : "R"}</span>
         </button>
         <button type="button" data-act="aim" className={s.padAim} aria-pressed={hud.aim}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 1v6M12 17v6M1 12h6M17 12h6" /></svg>
@@ -317,7 +325,7 @@ function Game({ touch }: { touch: boolean }) {
           <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="10" width="20" height="36" /><path d="M14 52a22 22 0 0 0 36 0M50 52l-1-7M50 52l-7 0" /></svg>
           <p className={s.kicker}>Range</p>
           <h2 className={s.title}>Turn your phone sideways.</h2>
-          <p>The range plays in landscape, with the fire button on the right and the sight on the left.</p>
+          <p>The range plays in landscape, with the fire button on the left and the sight on the right.</p>
           {canFull() && <button type="button" className={s.start} onClick={landscape}>Full screen <span>→</span></button>}
           <Link href="/" className={s.back}>← Back to the site</Link>
         </div>

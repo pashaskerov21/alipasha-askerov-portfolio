@@ -167,49 +167,51 @@
 .root[data-touch] { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
 .root[data-touch] .canvas { touch-action: none; }
 
-/* the controls over the round: the whole layer is the look pad, the buttons sit on it */
+/* the controls over the round: the whole layer is the look pad, the buttons sit on it.
+   Round buttons (thumb targets), the trigger under the left thumb, sight and reload under the right. */
 .pad {
   position: absolute; inset: 0; touch-action: none;
-  --pl: max(18px, env(safe-area-inset-left)); --pr: max(18px, env(safe-area-inset-right)); --pb: max(16px, env(safe-area-inset-bottom));
+  --pl: max(18px, env(safe-area-inset-left)); --pr: max(18px, env(safe-area-inset-right));
+  --pt: max(12px, env(safe-area-inset-top)); --pb: max(14px, env(safe-area-inset-bottom));
 }
 .pad button {
-  display: grid; place-items: center; align-content: center; gap: 4px; padding: 0;
-  background: rgb(14 14 12 / 0.38); border: 1px solid rgb(232 230 225 / 0.38); color: var(--fg);
-  font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase;
-  -webkit-tap-highlight-color: transparent; touch-action: none; transition: background 0.15s, border-color 0.15s, color 0.15s;
+  box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  margin: 0; padding: 0; border-radius: 50%; overflow: hidden;
+  background: rgb(14 14 12 / 0.4); border: 1px solid rgb(232 230 225 / 0.4); color: var(--fg);
+  font: 500 9px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase;
+  -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; touch-action: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.pad button span { font-size: 9px; color: var(--dim); }
-.pad svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.pad button span { color: var(--dim); }
+.pad svg { display: block; flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .pad button:disabled { opacity: 0.35; }
 
-.padTop { position: absolute; left: var(--pl); top: max(14px, env(safe-area-inset-top)); display: flex; gap: 8px; }
-.padTop button { height: 38px; min-width: 38px; padding: 0 12px; }
-.padTop button[data-act="pause"] { display: flex; gap: 4px; padding: 0; width: 38px; }
-.padTop button[data-act="pause"] i { width: 3px; height: 13px; background: currentColor; }
+/* top left: pause and sound, small circles */
+.padTop { position: absolute; left: var(--pl); top: var(--pt); display: flex; gap: 10px; }
+.padTop button { width: 40px; height: 40px; }
+.padTop svg { width: 16px; height: 16px; }
+.padTop svg .solid { fill: currentColor; stroke: none; }
 
-/* left thumb: the sight (big) and the reload above it */
-.padLeft { position: absolute; left: var(--pl); bottom: var(--pb); display: grid; gap: 12px; justify-items: start; }
-.padAim { width: 74px; height: 74px; }
+/* right thumb: the sight (big), the reload above it */
+.padRight { position: absolute; right: var(--pr); bottom: var(--pb); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.padAim { width: 76px; height: 76px; }
 .padAim[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .padAim[aria-pressed="true"] span { color: var(--bg); }
-.padReload { width: 54px; height: 54px; font-family: var(--font-display), sans-serif !important; font-size: 18px !important; letter-spacing: 0 !important; }
-.padReload span { font-family: var(--font-mono), monospace; letter-spacing: 0.12em; }
+.padReload { width: 54px; height: 54px; }
+.padReload svg { width: 18px; height: 18px; }
 
-/* right thumb: the trigger */
-.padFire {
-  position: absolute; right: var(--pr); bottom: var(--pb); width: 96px; height: 96px;
-  border-color: rgb(255 77 0 / 0.75) !important; color: var(--signal) !important;
-}
-.padFire svg { width: 30px; height: 30px; }
-.padFire span { color: var(--signal) !important; }
-.padFire[aria-pressed="true"] { background: var(--signal); color: var(--bg) !important; }
-.padFire[aria-pressed="true"] span { color: var(--bg) !important; }
+/* left thumb: the trigger */
+.pad .padFire { position: absolute; left: var(--pl); bottom: var(--pb); width: 100px; height: 100px; border-color: rgb(255 77 0 / 0.8); color: var(--signal); }
+.pad .padFire svg { width: 30px; height: 30px; }
+.pad .padFire span { color: var(--signal); }
+.pad .padFire[aria-pressed="true"] { background: var(--signal); color: var(--bg); }
+.pad .padFire[aria-pressed="true"] span { color: var(--bg); }
 
 /* the HUD makes room for the buttons */
-.root[data-touch] .topBar { left: calc(max(18px, env(safe-area-inset-left)) + 150px); right: max(18px, env(safe-area-inset-right)); top: 14px; }
+.root[data-touch] .topBar { left: calc(max(18px, env(safe-area-inset-left)) + 104px); right: max(18px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); }
 .root[data-touch] .topBar > span:first-child { visibility: hidden; }
 .root[data-touch] .time, .root[data-touch] .score b { font-size: 22px; }
-.root[data-touch] .ammo { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 108px); }
+.root[data-touch] .ammo { right: calc(max(18px, env(safe-area-inset-right)) + 96px); bottom: max(14px, env(safe-area-inset-bottom)); }
 .root[data-touch] .ammo b { font-size: 34px; }
 .root[data-touch] .count { font-size: 88px; }
 
@@ -222,37 +224,45 @@
 .rotate > p:not(.kicker) { color: var(--dim); max-width: 32ch; line-height: 1.5; }
 .rotate .title { font-size: 34px; }
 
-/* the armory, the pause and the result on a short, wide screen */
-@media (max-height: 560px) {
-  .armory {
-    padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 10px max(20px, env(safe-area-inset-left));
-    grid-template-columns: minmax(200px, 250px) 1fr minmax(250px, 300px); gap: 10px 16px;
-  }
-  .bar { padding-bottom: 10px; font-size: 10px; }
-  .bar > span:nth-child(2) { display: none; }
-  .panel { gap: 10px; align-self: stretch; align-content: center; overflow: auto; }
-  .panel .title { font-size: 22px; }
-  .lede { display: none; }
-  .weapons button { padding: 9px 2px; }
-  .weapons b { font-size: 17px; }
-  .side { gap: 10px; align-self: stretch; align-content: center; overflow: auto; }
-  .spec { grid-template-columns: repeat(3, 1fr); }
-  .spec div { padding: 7px 6px 7px 0; }
-  .spec dd { margin-top: 5px; font-size: 13px; }
-  .spec dd i { display: none; }
-  .opt { gap: 6px; }
-  .opt p { display: none; }
-  .opt button { padding: 9px 6px; }
-  .best b { font-size: 17px; }
-  .side .start { padding: 12px 20px; font-size: 16px; }
-  .foot { padding-top: 8px; }
-  .keys { gap: 6px 14px; }
-  .keys kbd { padding: 3px 5px; }
+/* the armory on a phone: the rifles on the left, the setup on the right, the rifle turning between;
+   everything fits a landscape screen with the browser's bars showing (≈320 px tall) */
+.root[data-touch] .armory {
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  grid-template-columns: minmax(170px, 230px) 1fr minmax(240px, 300px);
+  grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px 14px;
+}
+.root[data-touch] .bar { padding-bottom: 8px; font-size: 10px; }
+.root[data-touch] .bar > span:nth-child(2) { display: none; }
+.root[data-touch] .panel, .root[data-touch] .side {
+  min-height: 0; align-self: stretch; align-content: safe center; overflow-y: auto; overscroll-behavior: contain; gap: 8px;
+}
+.root[data-touch] .panel .kicker, .root[data-touch] .panel .title, .root[data-touch] .lede { display: none; }
+.root[data-touch] .weapons button { padding: 0 2px; height: 38px; align-items: center; }
+.root[data-touch] .weapons b { font-size: 16px; }
+.root[data-touch] .weapons span { font-size: 9px; }
+.root[data-touch] .spec { grid-template-columns: repeat(3, 1fr); }
+.root[data-touch] .spec div { padding: 5px 6px 5px 0; }
+.root[data-touch] .spec dt { font-size: 8.5px; }
+.root[data-touch] .spec dd { margin-top: 4px; font-size: 12px; white-space: nowrap; }
+.root[data-touch] .spec dd i { display: none; }
+/* difficulty and round: a label and the buttons on one line each */
+.root[data-touch] .opt { grid-template-columns: 74px 1fr; align-items: center; gap: 0; }
+.root[data-touch] .opt p { display: none; }
+.root[data-touch] .opt button { padding: 0 4px; height: 30px; font-size: 10px; }
+.root[data-touch] .best { font-size: 9px; }
+.root[data-touch] .best b { font-size: 16px; }
+.root[data-touch] .side .start { padding: 0 18px; height: 42px; font-size: 16px; }
+.root[data-touch] .foot { padding-top: 6px; }
+.root[data-touch] .keys { display: none; }
+.root[data-touch] .credit { width: 100%; font-size: 9px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .modal { gap: 12px; padding: 16px max(28px, env(safe-area-inset-left)); }
+/* the pause and the result on a short, wide screen */
+@media (max-height: 560px) {
+  .modal { gap: 12px; padding: 16px max(28px, env(safe-area-inset-left)); overflow-y: auto; }
   .modal .title { font-size: 34px; }
   .stats { grid-template-columns: repeat(5, 1fr); }
   .stats div { padding: 9px 10px 9px 0; }
+  .stats dt { font-size: 9px; }
   .stats dd { margin-top: 6px; font-size: 20px; }
   .actions { margin-top: 2px; }
   .actions .start, .actions .ghost { padding: 12px 16px; }
