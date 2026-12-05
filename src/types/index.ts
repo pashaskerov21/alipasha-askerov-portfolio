@@ -19,7 +19,6 @@ export type PersonalInformationDataType = {
     },
     aboutText: string,
     cv: string,
-    image: string,
     experience: {
         id: number,
         position: string,

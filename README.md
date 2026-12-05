@@ -7,4 +7,4 @@ npm install
 npm run dev
 ```
 
-Content lives in `src/data/`. Design concepts are in `public/concepts/` (open `/concepts/01-control-room.html` on the dev server).
+Content lives in `src/data/`. `/playground` is a three.js firing range (desktop, and phones held sideways).

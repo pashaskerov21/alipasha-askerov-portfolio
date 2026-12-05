@@ -190,7 +190,9 @@
 .padTop { position: absolute; left: var(--pl); top: var(--pt); display: flex; gap: 10px; }
 .padTop button { width: 40px; height: 40px; }
 .padTop svg { width: 16px; height: 16px; }
-.padTop svg .solid { fill: currentColor; stroke: none; }
+.pad svg .solid { fill: currentColor; stroke: none; }
+/* a line cut through a filled shape (the magazine's lip) */
+.pad svg .cut { stroke: rgb(14 14 12 / 0.85); stroke-width: 1.1; }
 
 /* right thumb: the sight (big), the reload above it */
 .padRight { position: absolute; right: var(--pr); bottom: var(--pb); display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -198,11 +200,14 @@
 .padAim[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .padAim[aria-pressed="true"] span { color: var(--bg); }
 .padReload { width: 54px; height: 54px; }
-.padReload svg { width: 18px; height: 18px; }
+.padReload svg { width: 24px; height: 24px; }
+.padReload[data-busy] svg { animation: busy 0.7s ease-in-out infinite alternate; }
+@keyframes busy { to { opacity: 0.3; transform: translateY(2px); } }
+.padAim svg { width: 30px; height: 30px; }
 
 /* left thumb: the trigger */
 .pad .padFire { position: absolute; left: var(--pl); bottom: var(--pb); width: 100px; height: 100px; border-color: rgb(255 77 0 / 0.8); color: var(--signal); }
-.pad .padFire svg { width: 30px; height: 30px; }
+.pad .padFire svg { width: 38px; height: 38px; }
 .pad .padFire span { color: var(--signal); }
 .pad .padFire[aria-pressed="true"] { background: var(--signal); color: var(--bg); }
 .pad .padFire[aria-pressed="true"] span { color: var(--bg); }
@@ -234,24 +239,25 @@
 .root[data-touch] .bar { padding-bottom: 8px; font-size: 10px; }
 .root[data-touch] .bar > span:nth-child(2) { display: none; }
 .root[data-touch] .panel, .root[data-touch] .side {
-  min-height: 0; align-self: stretch; align-content: safe center; overflow-y: auto; overscroll-behavior: contain; gap: 8px;
+  min-height: 0; align-self: stretch; align-content: safe center; overflow-y: auto; overscroll-behavior: contain; gap: 6px;
 }
 .root[data-touch] .panel .kicker, .root[data-touch] .panel .title, .root[data-touch] .lede { display: none; }
 .root[data-touch] .weapons button { padding: 0 2px; height: 38px; align-items: center; }
 .root[data-touch] .weapons b { font-size: 16px; }
 .root[data-touch] .weapons span { font-size: 9px; }
 .root[data-touch] .spec { grid-template-columns: repeat(3, 1fr); }
-.root[data-touch] .spec div { padding: 5px 6px 5px 0; }
+.root[data-touch] .spec div { padding: 4px 6px 4px 0; }
 .root[data-touch] .spec dt { font-size: 8.5px; }
 .root[data-touch] .spec dd { margin-top: 4px; font-size: 12px; white-space: nowrap; }
 .root[data-touch] .spec dd i { display: none; }
 /* difficulty and round: a label and the buttons on one line each */
 .root[data-touch] .opt { grid-template-columns: 74px 1fr; align-items: center; gap: 0; }
 .root[data-touch] .opt p { display: none; }
-.root[data-touch] .opt button { padding: 0 4px; height: 30px; font-size: 10px; }
+.root[data-touch] .opt button { padding: 0 4px; height: 28px; font-size: 10px; }
+.root[data-touch] .sens input { height: 28px; }
 .root[data-touch] .best { font-size: 9px; }
 .root[data-touch] .best b { font-size: 16px; }
-.root[data-touch] .side .start { padding: 0 18px; height: 42px; font-size: 16px; }
+.root[data-touch] .side .start { padding: 0 18px; height: 38px; font-size: 16px; }
 .root[data-touch] .foot { padding-top: 6px; }
 .root[data-touch] .keys { display: none; }
 .root[data-touch] .credit { width: 100%; font-size: 9px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -267,3 +273,15 @@
   .actions { margin-top: 2px; }
   .actions .start, .actions .ghost { padding: 12px 16px; }
 }
+
+/* the look sensitivity (phones): a thin track, a square thumb in the signal colour */
+.sens div { align-items: center; gap: 12px; }
+.sens input { flex: 1; min-width: 0; height: 30px; margin: 0; background: none; -webkit-appearance: none; appearance: none; touch-action: pan-x; }
+.sens input::-webkit-slider-runnable-track { height: 2px; background: rgb(232 230 225 / 0.3); }
+.sens input::-moz-range-track { height: 2px; background: rgb(232 230 225 / 0.3); }
+.sens input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -8px; background: var(--signal); border: 0; border-radius: 0; }
+.sens input::-moz-range-thumb { width: 18px; height: 18px; background: var(--signal); border: 0; border-radius: 0; }
+.sens output { min-width: 4ch; text-align: right; font: 500 12px/1 var(--font-mono), monospace; color: var(--fg); font-variant-numeric: tabular-nums; }
+.root[data-touch] .sens { grid-template-columns: 74px 1fr; }
+.pauseSens { width: min(420px, 100%); }
+.pauseSens .sens { display: grid; grid-template-columns: 90px 1fr; align-items: center; }

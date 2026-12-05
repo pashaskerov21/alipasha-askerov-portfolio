@@ -99,20 +99,48 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
         </button>
       </div>
       <div className={s.padRight}>
-        <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" disabled={hud.reloading || hud.ammo >= hud.mag}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" /></svg>
-          <span>{hud.reloading ? "··" : "R"}</span>
+        <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" data-busy={hud.reloading ? "" : undefined} disabled={!hud.reloading && hud.ammo >= hud.mag}>
+          {/* a curved rifle magazine, a round showing at its lips */}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path className={s.solid} d="M10.4 1.8c.5-.5 2.7-.5 3.2 0V4h-3.2z" />
+            <path className={s.solid} d="M7.6 5h8.8l1.3 7.3 2.1 7.9-6.6 2.3-2.7-8.6z" />
+            <path className={s.cut} d="M9.4 9.2l7.6-.4M10.6 13l7.3-.9" />
+          </svg>
         </button>
-        <button type="button" data-act="aim" className={s.padAim} aria-pressed={hud.aim}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 1v6M12 17v6M1 12h6M17 12h6" /></svg>
-          <span>Aim</span>
+        <button type="button" data-act="aim" className={s.padAim} aria-label="Aim" aria-pressed={hud.aim}>
+          {/* a scope's reticle: the ring, four posts that stop short of the centre, the dot */}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5" /><path d="M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6" />
+            <circle className={s.solid} cx="12" cy="12" r="1.6" />
+          </svg>
         </button>
       </div>
       <button type="button" data-act="fire" className={s.padFire} aria-pressed={fire} aria-label="Fire">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v4l1 2v12H8V9l1-2z" /></svg>
-        <span>Fire</span>
+        {/* a round: the bullet, the case, the rim */}
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path className={s.solid} d="M12 1.5c-2.1 1.7-3.2 4.2-3.2 7.2v1.1h6.4V8.7c0-3-1.1-5.5-3.2-7.2z" />
+          <path className={s.solid} d="M8.8 11.2h6.4v8.6H8.8z" /><path className={s.solid} d="M8 20.8h8v1.7H8z" />
+        </svg>
       </button>
     </div>
+  );
+}
+
+const SENS_KEY = "range:touch-sens";
+const readSens = () => {
+  try { const v = Number(localStorage.getItem(SENS_KEY)); return v >= 0.3 && v <= 3 ? v : 1; } catch { return 1; }
+};
+
+/** the look sensitivity on a phone: 0.3× to 3× the default */
+function Sens({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <label className={`${s.opt} ${s.sens}`}>
+      <span>Sensitivity</span>
+      <div>
+        <input type="range" min={0.3} max={3} step={0.1} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+        <output>{value.toFixed(1)}×</output>
+      </div>
+    </label>
   );
 }
 
@@ -165,6 +193,13 @@ function Game({ touch }: { touch: boolean }) {
 
   // the armory's choices go to the engine as they change
   useEffect(() => { eng.current?.configure({ weapon, optic, secs, mode }); }, [weapon, optic, secs, mode]);
+  // on a phone: how fast a thumb turns the view, kept between visits
+  const [sens, setSens] = useState(readSens);
+  useEffect(() => {
+    eng.current?.setLookSpeed(sens);
+    try { localStorage.setItem(SENS_KEY, String(sens)); } catch { /* private mode: not kept */ }
+  }, [sens]);
+  const sensRow = touch && <Sens value={sens} onChange={setSens} />;
   const w = weaponById(weapon);
   const md = modeById(mode);
   const setupLine = `${w.name} · ${md.label} · ${secs}s`;
@@ -252,6 +287,7 @@ function Game({ touch }: { touch: boolean }) {
               <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r}s</button>)}</div>
             </div>
 
+            {sensRow}
             <p className={s.best}>Best · {setupLine} <b>{best.toLocaleString("en-US")}</b></p>
             <button type="button" className={s.start} disabled={phase !== "armory"} onClick={start}>
               {phase === "loading" ? `Loading ${Math.round(load * 100)}%` : <>Start <span>→</span></>}
@@ -290,6 +326,7 @@ function Game({ touch }: { touch: boolean }) {
         <div className={s.modal}>
           <p className={s.kicker}>Paused</p>
           <h2 className={s.title}>{clock(hud.time)} left</h2>
+          {sensRow && <div className={s.pauseSens}>{sensRow}</div>}
           <div className={s.actions}>
             <button type="button" className={s.start} onClick={resume}>Resume <span>→</span></button>
             <button type="button" className={s.ghost} onClick={() => eng.current?.armory()}>Quit to the armory</button>

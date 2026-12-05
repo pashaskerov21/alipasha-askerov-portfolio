@@ -23,19 +23,18 @@ npm run lint    # eslint
 
 ```
 src/app/          routes (layout.tsx, page.tsx, globals.css)
-src/components/   chosen sections: preloader/, header/, hero/, work/, pipeline/, stack/, about/, contact/ (form → server action → EmailJS, keys in .env.local)
+src/components/   chosen sections: preloader/, header/, hero/, work/, pipeline/, stack/, about/, contact/ (form → server action → EmailJS, keys in .env.local); range/ = the /playground firing range
 src/data/         content source of truth: Information.ts, Work.ts (projects)
 src/types/        data types
-public/projects/  project screenshots      public/skills/  tech logos
+public/projects/  project screenshots      public/skills/  tech logos      public/playground/models/  rifle GLBs
 public/personal/  portrait + CV PDF
-public/concepts/  six standalone HTML design demos (reference only, not part of the app)
 ```
 
 Path alias: `@/*` → `src/*` (e.g. `import { ProjectData } from "@/data"`).
 
 ## Design direction — "SYSTEM / SIGNAL"
 
-Hybrid of `public/concepts/01-control-room.html` and `03-latent-space.html`:
+Hybrid of two early concepts, "control room" and "latent space" (the HTML demos were removed):
 graphite `#0E0E0C`, bone `#E8E6E1`, one signal orange `#FF4D00`; mono HUD labels, crosshair cursor, scroll-driven "pipeline" for experience, GPU particle field (noise → name → stack clusters) in the hero. Avoid light/editorial/glass styles. Read data from `src/data` directly in server components — there are no API routes.
 
 ## Constraints

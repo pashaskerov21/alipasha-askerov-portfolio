@@ -34,7 +34,8 @@ const POINTS = 26000;
 const SENS = 0.0021;
 /** a phone: fewer points, and a thumb turns the view by the pixel */
 const POINTS_PHONE = 15000;
-const TOUCH_SENS = 0.0026;
+// ×1 on the sensitivity slider (the player sets 0.3–3×): half the screen's width turns ≈ 100°
+const TOUCH_SENS = 0.0045;
 const D2R = THREE.MathUtils.DEG2RAD;
 const mult = (streak: number) => (streak >= 10 ? 4 : streak >= 6 ? 3 : streak >= 3 ? 2 : 1);
 const bestKey = (s: Setup) => `range:best:${s.weapon}:${s.secs}:${s.mode}`;
@@ -686,6 +687,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   };
 
   let muted = false;
+  let lookSpeed = 1;
   const toggleMute = () => { muted = !muted; audio.setMuted(muted); ev.muted(muted); };
 
   // a phone has no mouse to lock (and its taps would come through as clicks too): only the drag and the on-screen buttons
@@ -875,7 +877,11 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     /** on a phone: a thumb's drag turns the view (finer while aimed) */
     touchLook(dx: number, dy: number) {
       if (phase !== "live" && phase !== "countdown") return;
-      turnView(dx, dy, TOUCH_SENS * (1 - 0.3 * eInOut(adsT)));
+      turnView(dx, dy, TOUCH_SENS * lookSpeed * (1 - 0.3 * eInOut(adsT)));
+    },
+    /** on a phone: the player's sensitivity (× the default) */
+    setLookSpeed(k: number) {
+      lookSpeed = THREE.MathUtils.clamp(k, 0.3, 3);
     },
     /** on a phone: the fire button, held for full auto */
     trigger(on: boolean) {
