@@ -1,25 +1,28 @@
-import { PersonalInformationData as info, SkillData, WorkData } from "@/data";
-import FontLab from "@/components/fontlab/FontLab";
-import { FONT_CLASSES, TITLE_FONTS, TEXT_FONTS, MONO_FONTS } from "@/components/fontlab/fonts";
+import { PersonalInformationData as info, WorkData } from "@/data";
 import Header from "@/components/header/Header";
-import { NAV } from "@/components/header/data";
 import Opening from "@/components/site/Opening";
 import SmoothScroll from "@/components/site/SmoothScroll";
 import Scrollbar from "@/components/site/Scrollbar";
 import Cursor from "@/components/site/Cursor";
 import Work from "@/components/work/Work";
-import Pending from "@/components/site/Pending";
+import Pipeline from "@/components/pipeline/Pipeline";
+import Stack from "@/components/stack/Stack";
+import About from "@/components/about/About";
+import Contact from "@/components/contact/Contact";
 import type { HeroData } from "@/components/hero/intro";
 
+/** Work items left out of the boot sequence and the hero sphere (still listed in the Work section). */
+const INTRO_HIDDEN = new Set(["inaye", "sevgile", "amal", "zefer", "rbe", "akc", "dayaq", "sobsan", "bashkent", "supertoys", "toba"]);
+
 /**
- * The site, section by section as they are chosen in /lab:
- * 00 boot → 02 hero (#index) → 03 work (#work), then stand-ins for the sections still in design.
- * The font panel stays on while the typefaces are being chosen.
+ * The site, section by section:
+ * 00 boot → 02 hero (#index) → 03 work (#work) → 04 pipeline (#pipeline) → 05 stack (#stack) → 06 about (#about) → 07 contact (#contact, with the footer).
  */
 export default function Home() {
   const [first, last] = info.author_name.split(" ");
   const now = info.experience[0];
-  // the hero's sphere and the boot both count the same curated record the Work section shows
+  // the hero's sphere and the boot draw from the Work record, minus a few small archive pieces kept out of the intro
+  const intro = WorkData.filter((w) => !INTRO_HIDDEN.has(w.slug));
   const hero: HeroData = {
     first,
     last,
@@ -28,11 +31,11 @@ export default function Home() {
     origin: info.education[0].field,
     stack: info.home.stack,
     tagline: ["Trained to automate machines.", "Now building systems that think."],
-    projects: WorkData.map((w) => ({ title: w.title, category: w.kind })),
+    projects: intro.map((w) => ({ title: w.title, category: w.kind })),
   };
 
   return (
-    <FontLab classes={FONT_CLASSES} title={TITLE_FONTS} text={TEXT_FONTS} mono={MONO_FONTS}>
+    <>
       <SmoothScroll />
       <Scrollbar />
       <Cursor />
@@ -49,11 +52,14 @@ export default function Home() {
       <main>
         <Opening
           hero={hero}
-          boot={{ projects: WorkData.length, skills: SkillData.length, roles: info.experience.length, titles: WorkData.map((w) => w.title) }}
+          boot={{ titles: intro.map((w) => w.title) }}
         />
         <Work />
-        {NAV.filter((n) => n.id !== "work").map((n) => <Pending key={n.id} item={n} />)}
+        <Pipeline />
+        <Stack />
+        <About />
+        <Contact />
       </main>
-    </FontLab>
+    </>
   );
 }

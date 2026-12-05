@@ -45,6 +45,20 @@ export default function Hero({ data, play }: HeroProps) {
     });
     eng.current = e;
 
+    // phones: the sphere sits above the archive text, so tell the engine how much room that text takes
+    const box = el.querySelector<HTMLElement>("[data-sticky]")!;
+    const top = el.querySelector<HTMLElement>("[data-top]")!;
+    const text = el.querySelector<HTMLElement>("[data-archive-text]")!;
+    const measure = () => {
+      const b = box.getBoundingClientRect();
+      // the text spans the screen only in the phone layout (under the sphere)
+      if (text.getBoundingClientRect().width < b.width * 0.6) return e.clear(0, 0);
+      e.clear(top.getBoundingClientRect().bottom - b.top + 12, b.bottom - text.getBoundingClientRect().top + 16);
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(box); ro.observe(text);
+    measure();
+
     // the hero is pinned while it scrolls: progress 0 → 1 drives name → sphere
     let raf = 0;
     const update = () => {
@@ -60,7 +74,7 @@ export default function Hero({ data, play }: HeroProps) {
     update();
     addEventListener("scroll", req, { passive: true });
     addEventListener("resize", req);
-    return () => { cancelAnimationFrame(raf); removeEventListener("scroll", req); removeEventListener("resize", req); e.dispose(); eng.current = null; };
+    return () => { ro.disconnect(); cancelAnimationFrame(raf); removeEventListener("scroll", req); removeEventListener("resize", req); e.dispose(); eng.current = null; };
   }, [data.first, data.last, total]);
 
   useIntro(root, play, (tl) => {
@@ -73,19 +87,20 @@ export default function Hero({ data, play }: HeroProps) {
     if (play && reducedMotion()) { gsap.set(form.current, { value: 1 }); eng.current?.live(); }
   }, [play]);
 
-  const counts = Object.entries(
+  // the kinds of work in the archive, most common first (named, not counted)
+  const kinds = Object.entries(
     data.projects.reduce<Record<string, number>>((m, p) => ((m[p.category] = (m[p.category] ?? 0) + 1), m), {}),
-  ).sort((a, b) => b[1] - a[1]);
+  ).sort((a, b) => b[1] - a[1]).map(([c]) => c);
   const p = data.projects[sel];
 
   return (
     <section id="index" ref={root} className={`${s.root} ${i.intro}`}>
-      <div className={s.sticky}>
+      <div className={s.sticky} data-sticky>
         <Network />
         <canvas ref={cv} className={s.canvas} aria-hidden />
         <h1 className={i.sr}>{data.first} {data.last} — {data.role}</h1>
 
-        <div className={s.top} data-in>
+        <div className={s.top} data-in data-top>
           <span>00 — Index</span>
           <span className={s.hint}>
             <span className={s.ha}>Latent field · move to disturb</span>
@@ -108,13 +123,15 @@ export default function Hero({ data, play }: HeroProps) {
         </div>
 
         {/* archive stage */}
-        <div className={s.layerB}>
+        <div className={s.layerB} data-archive-text>
           <p className={s.kicker}>01 — Archive</p>
-          <p className={s.big}>{total} units shipped.</p>
+          {/* no numbers here: the copy stays true as projects are added */}
+          <p className={s.big}>From brief to launch.</p>
           <p className={s.mix}>
-            {counts.map(([c, n]) => (
-              <span key={c}><b>{n}</b> {c}</span>
+            {kinds.slice(0, 6).map((c, k) => (
+              <span key={c} data-rest={k >= 4 ? "" : undefined}>{c}</span>
             ))}
+            {kinds.length > 4 && <span className={s.more}>and more</span>}
           </p>
           <a href="#work" className={s.enter}>Enter the archive <span>↓</span></a>
         </div>
@@ -123,7 +140,7 @@ export default function Hero({ data, play }: HeroProps) {
           <i className={s.ring} />
           {p && (
             <div className={s.label} key={sel}>
-              <span className={s.unit}>Unit {String(sel + 1).padStart(2, "0")} / {total}</span>
+              <span className={s.unit}>Archive</span>
               <b>{p.title}</b>
               <span className={s.cat}>{p.category}</span>
             </div>

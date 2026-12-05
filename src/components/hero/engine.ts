@@ -187,6 +187,8 @@ export function latentArchiveEngine(
   };
   /** Where the sphere sits, in world units; desktop: right of centre, phone: upper middle. */
   let place: Placement = { x: 0, y: 0, r: 1.35 };
+  /** phone only: px at the top (header + label row) and bottom (the archive text) the sphere must keep clear of */
+  let clear = { top: 0, bottom: 0 };
   const fit = () => {
     const r = canvas.getBoundingClientRect();
     W = r.width; H = r.height;
@@ -195,9 +197,15 @@ export function latentArchiveEngine(
     camera.updateProjectionMatrix();
     visW = VIS_H * camera.aspect;
     px2w = VIS_H / H;
-    place = mobile || W < 900
-      ? { x: 0, y: VIS_H * 0.16, r: Math.min(1.2, visW * 0.38) }
-      : { x: visW * 0.2, y: 0, r: Math.min(1.35, VIS_H * 0.34) };
+    if (mobile || W < 900) {
+      // fit the sphere into the band left between the top labels and the archive text
+      const band = clear.bottom ? Math.max(160, H - clear.top - clear.bottom) : H * 0.62;
+      const cy = clear.bottom ? clear.top + band / 2 : H * 0.34;
+      const rpx = Math.min(band / 2 - 6, W * 0.42);
+      place = { x: 0, y: (0.5 - cy / H) * VIS_H, r: Math.min(1.2, rpx * px2w) };
+    } else {
+      place = { x: visW * 0.2, y: 0, r: Math.min(1.35, VIS_H * 0.34) };
+    }
     u.uCenter.value.set(place.x, place.y, 0);
     u.uR.value = place.r;
     u.uRepel.value = (mobile ? 70 : 120) * px2w;
@@ -317,6 +325,12 @@ export function latentArchiveEngine(
     u,
     onTag(fn: (x: number, y: number, a: number) => void) { tag.update = fn; },
     live() { live = true; },
+    /** phone layout: keep the sphere clear of the top labels and the archive text (px). */
+    clear(top: number, bottom: number) {
+      if (Math.abs(top - clear.top) < 1 && Math.abs(bottom - clear.bottom) < 1) return;
+      clear = { top, bottom };
+      fit();
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();

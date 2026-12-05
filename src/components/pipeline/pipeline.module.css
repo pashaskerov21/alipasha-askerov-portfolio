@@ -1,0 +1,68 @@
+/* 02 Pipeline — "Odometer" */
+.mono, .kicker, .chips li {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.kicker { color: var(--dim); }
+.sig { color: var(--signal); margin-right: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.chips li { padding: 4px 8px; border: 1px solid var(--line); color: var(--dim); font-size: 10px; }
+.sec { border-top: 1px solid var(--line); }
+.pin { height: 100svh; display: grid; grid-template-columns: 5fr 7fr; gap: 40px; padding: 104px 28px 40px; overflow: hidden; }
+.left { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+
+.year { display: flex; margin-top: auto; font-family: var(--font-display, var(--font-sans)), sans-serif; font-weight: 700; font-size: clamp(88px, 13vw, 230px); line-height: 1; letter-spacing: calc(-0.06em * var(--track-k, 1)); }
+.drum { position: relative; display: block; height: 1em; overflow: hidden; transition: width 0.9s; }
+.size { visibility: hidden; display: block; }
+.strip { position: absolute; left: 50%; top: 0; display: flex; flex-direction: column; align-items: center; translate: -50% 0; transform: translateY(calc(var(--n) * -1em)); transition: transform 0.9s cubic-bezier(0.76, 0, 0.24, 1); }
+.strip span { display: block; height: 1em; }
+.drum:nth-child(n + 3) .strip { color: var(--signal); }
+
+.now { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--dim); }
+.now b { color: var(--fg); font-weight: 500; }
+.live { color: var(--signal); }
+
+.ticks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; list-style: none; margin: 0; padding: 0; }
+.ticks li { padding-top: 10px; border-top: 2px solid var(--line); font-family: var(--font-mono), monospace; font-size: 10px; letter-spacing: 0.08em; color: rgb(232 230 225 / 0.3); transition: border-color 0.4s, color 0.4s; }
+.ticks li[data-on] { border-color: rgb(232 230 225 / 0.6); color: var(--dim); }
+.ticks li[data-now] { border-color: var(--signal); color: var(--fg); }
+
+/* the deck: files share one cell and stack */
+.deck { position: relative; display: grid; min-height: 0; }
+.panel {
+  grid-area: 1 / 1; align-self: end;
+  display: flex; flex-direction: column; gap: 14px;
+  max-height: 100%; padding: 26px 28px 24px; overflow: hidden;
+  background: #121210; border: 1px solid rgb(232 230 225 / 0.16);
+  box-shadow: 0 -30px 60px rgb(0 0 0 / 0.55);
+  transform-origin: 50% 0;
+  position: relative;
+}
+.panel::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: var(--shade, 0); pointer-events: none; }
+.panel[data-lane="edu"] { background: repeating-linear-gradient(135deg, rgb(232 230 225 / 0.025) 0 1px, transparent 1px 10px), #121210; }
+.bar { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); color: var(--dim); }
+.bar span:first-child { color: var(--signal); }
+.h3 { margin-top: 6px; font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: clamp(28px, 3vw, 48px); font-weight: 600; letter-spacing: calc(-0.035em * var(--track-k, 1)); line-height: 1; }
+.sub { color: var(--dim); font-size: 15px; }
+.sum { max-width: 620px; font-size: 16px; line-height: 1.55; }
+.points { display: grid; gap: 10px; list-style: none; margin: 4px 0 0; padding: 0; }
+.points li { display: grid; grid-template-columns: 34px 1fr; color: var(--dim); font-size: 14px; line-height: 1.5; }
+.points span { font-family: var(--font-mono), monospace; font-size: 11px; color: var(--signal); padding-top: 2px; }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); }
+.foot a { color: var(--fg); border-bottom: 1px solid var(--signal); padding-bottom: 3px; }
+
+/* reduced motion: no pin, files in a column */
+.sec[data-still] .pin { height: auto; grid-template-columns: 1fr; }
+.sec[data-still] .deck { gap: 16px; }
+.sec[data-still] .panel { grid-area: auto; }
+
+@media (max-width: 900px) {
+  .pin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 18px; padding: 80px 16px 20px; }
+  .year { margin-top: 0; font-size: 72px; }
+  .left { gap: 12px; }
+  .panel { padding: 18px 16px; gap: 10px; }
+  .points { display: none; }
+  .sum { font-size: 14px; }
+}

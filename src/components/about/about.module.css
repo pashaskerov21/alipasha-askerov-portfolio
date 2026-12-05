@@ -1,0 +1,55 @@
+/* 04 About — "Manifesto" + studio portrait */
+.sec { border-top: 1px solid var(--line); padding-bottom: 140px; }
+.head { padding: 120px 28px 56px; }
+.mono, .kicker { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.kicker { color: var(--dim); }
+.sig { color: var(--signal); margin-right: 6px; }
+
+/* the manifesto */
+.text {
+  margin: 0 28px; max-width: 22ch; font-family: var(--font-display, var(--font-sans)), sans-serif;
+  font-size: clamp(34px, 5.4vw, 92px); font-weight: 700; line-height: 1.05; letter-spacing: calc(-0.04em * var(--track-k, 1));
+  color: var(--fg);
+}
+.text span[data-key] { color: var(--signal); }
+
+.after { display: grid; gap: 56px; margin: 120px 28px 0; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.cols li { display: grid; gap: 10px; align-content: start; padding: 22px 24px 0 0; border-right: 1px solid var(--line); margin-right: 24px; }
+.cols li:last-child { border-right: 0; margin-right: 0; }
+.cols span { color: var(--signal); }
+.cols strong { font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+.cols p { color: var(--dim); line-height: 1.55; }
+
+/* facts + links on the left, the portrait on the right at the same height */
+.foot { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 56px; align-items: stretch; }
+.info { display: grid; gap: 32px; }
+.facts { display: grid; border-top: 1px solid var(--line); }
+.facts div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.facts dt { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); padding-top: 2px; }
+.facts dd { font-size: 15px; }
+.links { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.links a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--line); font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg); transition: border-color 0.3s, color 0.3s, background 0.3s; }
+.links a:hover, .links a:focus-visible { border-color: var(--signal); color: var(--signal); outline: 0; }
+.links a.cv { background: var(--signal); border-color: var(--signal); color: #0e0e0c; }
+.links a.cv:hover { background: transparent; color: var(--signal); }
+
+/* min-height stays under the facts + links, so they set the height and the buttons keep their size */
+.photo { position: relative; min-width: 0; min-height: 320px; }
+.fig { position: absolute; inset: 0; margin: 0; overflow: hidden; border: 1px solid var(--line); }
+.fig img { object-fit: cover; object-position: 50% 12%; }
+.over { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 4px; padding: 40px 14px 14px; background: linear-gradient(transparent, rgb(14 14 12 / 0.88)); }
+.over strong { font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: 20px; font-weight: 600; }
+.over span { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(232 230 225 / 0.7); }
+
+@media (max-width: 900px) {
+  .head { padding: 88px 16px 40px; }
+  .text { margin: 0 16px; max-width: none; }
+  .after { margin: 72px 16px 0; gap: 40px; }
+  .cols { grid-template-columns: 1fr; }
+  .cols li { border-right: 0; margin-right: 0; padding: 18px 0; border-bottom: 1px solid var(--line); }
+  .foot { grid-template-columns: 1fr; gap: 32px; }
+  /* phones: the portrait comes before the facts */
+  .photo { order: -1; min-height: 0; aspect-ratio: 4 / 5; }
+  .facts div { grid-template-columns: 96px 1fr; }
+}

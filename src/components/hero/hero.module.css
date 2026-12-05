@@ -87,7 +87,12 @@
   .cue { display: none; }
   /* archive text sits under the sphere */
   .layerB { left: 18px; right: 18px; top: auto; bottom: 30px; max-width: none; translate: 0 calc((1 - var(--b)) * 24px); }
-  .big { font-size: 44px; }
+  .big { font-size: clamp(32px, 11.5vw, 44px); margin-top: 10px; }
+  /* phones: the five biggest kinds, the rest folded into one count */
+  .mix { margin-top: 14px; gap: 4px 14px; font-size: 10px; }
+  .mix [data-rest] { display: none; }
+  .enter { margin-top: 18px; }
   .label { min-width: 0; }
   .label b { font-size: 16px; white-space: normal; max-width: 44vw; }
+  .cat { display: block; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

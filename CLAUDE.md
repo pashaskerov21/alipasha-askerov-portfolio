@@ -2,14 +2,14 @@
 
 # CLAUDE.md — Portfolio v2
 
-Personal portfolio of **Alipasha Askerov** (Software Engineer, Baku). Being rebuilt from scratch on the `v2` branch; `main` still holds the old site and deploys to Vercel — do not merge `v2` into `main` until the new site is ready.
+Personal portfolio of **Alipasha Askerov** (Software Engineer, Baku). The v2 rebuild lives on `main`, which deploys to Vercel.
 
 ## Stack
 
 - Next.js 16.5 (App Router, Turbopack, `cacheComponents` + `partialPrefetching` on), React 19.3, TypeScript strict
 - Plain CSS with design tokens in `src/app/globals.css` (no Tailwind/SCSS yet — undecided)
-- Fonts via `next/font`: Inter Tight (`--font-sans`), JetBrains Mono (`--font-mono`)
-- Planned: React Three Fiber + custom GLSL, GSAP (ScrollTrigger, SplitText), Lenis
+- Fonts via `next/font` in `src/app/layout.tsx`: Chakra Petch (titles, `--font-display`), Space Grotesk (text, `--font-sans`), Geist Mono (labels, `--font-mono`)
+- GSAP (ScrollTrigger) + Lenis smooth scroll; the contact form posts to a server action that sends via EmailJS (env keys, see .env.example)
 
 ## Commands
 
@@ -22,9 +22,9 @@ npm run lint    # eslint
 ## Layout
 
 ```
-src/app/          routes (layout.tsx, page.tsx, globals.css); src/app/lab/* = section prototypes
-src/components/   chosen sections: preloader/ (boot), header/ (HUD + mobile pipeline menu), hero/ (name → project sphere)
-src/data/         content source of truth: Information.ts, Projects.ts (41), Skills.ts
+src/app/          routes (layout.tsx, page.tsx, globals.css)
+src/components/   chosen sections: preloader/, header/, hero/, work/, pipeline/, stack/, about/, contact/ (form → server action → EmailJS, keys in .env.local)
+src/data/         content source of truth: Information.ts, Work.ts (projects)
 src/types/        data types
 public/projects/  project screenshots      public/skills/  tech logos
 public/personal/  portrait + CV PDF

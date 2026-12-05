@@ -5,6 +5,8 @@
   --dim: rgb(232 230 225 / 0.5);
   --line: rgb(232 230 225 / 0.12);
   --signal: #ff4d00;
+  /* how much of the tight title tracking the display face takes: Chakra Petch is wide, so less */
+  --track-k: 0.4;
 }
 
 *,

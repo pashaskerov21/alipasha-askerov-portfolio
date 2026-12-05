@@ -47,17 +47,3 @@ export type PersonalInformationDataType = {
         icon: string,
     }[]
 };
-export type ProjectDataType = {
-    title: string,
-    image: string,
-    category: string,
-    previewLink: string | null,
-    githubLink: string | null,
-    skills: string[],
-};
-export type SkillDataType = {
-    id: number,
-    title: string,
-    logo: string,
-    color: string,
-};

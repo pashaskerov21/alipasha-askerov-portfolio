@@ -6,9 +6,7 @@ import s from "./preloader.module.css";
 import { sphereEngine, traverseEngine } from "./engines";
 
 export type PreloaderData = {
-  projects: number;
-  skills: number;
-  roles: number;
+  /** project titles the fly-through passes (no counts are shown, so the copy never goes stale) */
   titles: string[];
 };
 
@@ -61,7 +59,7 @@ export default function Preloader({ data, onReveal, onDone }: Props) {
   useEffect(() => {
     const el = root.current!, titles = data.titles;
     const fly = traverseEngine(flyCv.current!, titles, (i) => {
-      unitEl.current!.textContent = `${String(i + 1).padStart(2, "0")} / ${titles.length} — ${titles[i]}`;
+      unitEl.current!.textContent = titles[i];
     });
     const sphere = sphereEngine(sphCv.current!);
     const ui = el.querySelectorAll("[data-ui]");
@@ -103,12 +101,12 @@ export default function Preloader({ data, onReveal, onDone }: Props) {
       <i className={s.reticle} data-reticle />
       <div className={`${s.row} ${s.top}`} data-ui>
         <span><span className={s.signal}>●</span> <span ref={statusEl}>Traversing archive</span></span>
-        <span className={s.meta}>{data.projects} units · {data.skills} modules · {data.roles} roles</span>
+        <span className={s.meta}>Portfolio · Baku · v2</span>
       </div>
       <div className={`${s.row} ${s.bot}`} data-ui>
         <span className={s.status}>
           <span ref={passEl}>Passing <span ref={unitEl} className={s.fg}>—</span></span>
-          <span ref={convEl} hidden>Converging — sampling {data.projects} units</span>
+          <span ref={convEl} hidden>Converging — sampling the archive</span>
         </span>
         <span className={`${s.fg} ${s.pct}`}><span ref={pctEl}>000</span> %</span>
       </div>

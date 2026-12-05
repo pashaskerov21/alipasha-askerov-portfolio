@@ -70,7 +70,7 @@ export default function Work() {
       <header className={s.head}>
         <p className={s.kicker} data-reveal><span className={s.sig}>■</span> 01 — Work</p>
         <h2 className={s.title} data-reveal>
-          {WORK.length} frames.<br /><span className={s.dim}>2022 — now.</span>
+          Shipped work.<br /><span className={s.dim}>2022 — now.</span>
         </h2>
         <div className={s.side} data-reveal>
           <p className={s.legend}>

@@ -1,0 +1,59 @@
+/* 03 Stack — "Shell" */
+.head { padding: 120px 28px 56px; display: grid; gap: 18px; }
+.kicker { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.sig { color: var(--signal); margin-right: 6px; }
+.title {
+  font-family: var(--font-display, var(--font-sans)), sans-serif;
+  font-size: clamp(44px, 7vw, 124px);
+  font-weight: 700;
+  letter-spacing: calc(-0.055em * var(--track-k, 1));
+  line-height: 1;
+}
+.dim { color: rgb(232 230 225 / 0.28); }
+.logo { display: inline-block; background: currentColor; -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+.glyph { display: inline-grid; place-items: center; border: 1px solid currentColor; font-family: var(--font-mono), monospace; font-style: normal; font-size: var(--gs, 8px); line-height: 1; letter-spacing: -0.02em; text-transform: uppercase; overflow: hidden; }
+.sec { border-top: 1px solid var(--line); padding-bottom: 120px; }
+.term { margin: 0 28px; border: 1px solid var(--line); background: #0b0b0a; font-family: var(--font-mono), monospace; font-size: 13px; }
+.bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 11px; letter-spacing: 0.06em; }
+.bar i { width: 9px; height: 9px; border: 1px solid rgb(232 230 225 / 0.25); border-radius: 50%; }
+.bar i:first-child { background: var(--signal); border-color: var(--signal); }
+.bar span { margin-left: 10px; }
+
+.cmds { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.cmds button { padding: 4px 0; background: none; border: 0; font: inherit; font-size: 12px; color: var(--dim); cursor: pointer; transition: color 0.25s; }
+.cmds button:hover { color: var(--fg); }
+.cmds button[aria-pressed="true"] { color: var(--signal); }
+.cmds button[aria-pressed="true"]::before { content: "> "; }
+
+.body { padding: 22px 18px 18px; min-height: 420px; }
+.prompt { margin: 0 0 18px; color: var(--fg); }
+.prompt:last-child { margin: 18px 0 0; }
+.ps { color: var(--signal); }
+.cmd { display: inline-block; vertical-align: bottom; overflow: hidden; white-space: nowrap; width: calc(var(--len) * 1ch); animation: type 0.45s steps(var(--len)) both; }
+@keyframes type { from { width: 0; } }
+.caret { display: inline-block; width: 0.6em; height: 1.1em; vertical-align: -0.2em; background: var(--fg); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.out { columns: 3 260px; column-gap: 40px; }
+.out[data-one] { columns: 1; font-size: 16px; }
+.dir { break-inside: avoid; margin-bottom: 20px; }
+.dname { margin: 0 0 4px; color: var(--fg); }
+.dname b { color: var(--signal); font-weight: 400; }
+.dname span { color: rgb(232 230 225 / 0.3); }
+.dir ul { list-style: none; margin: 0; padding: 0; }
+.file { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 0; background: none; border: 0; font: inherit; color: rgb(232 230 225 / 0.78); text-align: left; cursor: pointer; transition: color 0.2s; }
+.branch { color: rgb(232 230 225 / 0.22); }
+.mark { width: 15px; height: 15px; flex: none; opacity: 0.55; --gs: 6px; }
+.file:hover, .file[data-on], .file:focus-visible { color: var(--signal); outline: 0; }
+.file:hover .mark, .file[data-on] .mark { opacity: 1; }
+
+.status { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; padding: 10px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.status strong { color: var(--fg); font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; text-transform: none; }
+.smark { width: 26px; height: 26px; color: var(--signal); --gs: 8px; }
+
+@media (max-width: 760px) {
+  .head { padding: 88px 16px 40px; }
+  .term { margin: 0 16px; font-size: 12px; }
+  .body { padding: 18px 12px 14px; }
+  .status { position: sticky; bottom: 0; background: #0b0b0a; }
+}

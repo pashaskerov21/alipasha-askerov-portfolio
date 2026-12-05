@@ -35,7 +35,7 @@
 
 .body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 40px 28px 72px; }
 .kicker, .client, .spec dt { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
-.title { margin-top: 14px; font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: clamp(40px, 5vw, 80px); font-weight: 700; letter-spacing: calc(-0.05em * var(--track-k, 1)); line-height: 0.92; }
+.title { margin-top: 14px; font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: clamp(40px, 5vw, 80px); font-weight: 700; letter-spacing: calc(-0.05em * var(--track-k, 1)); line-height: 1; }
 .title em { font-style: normal; margin-left: 14px; font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; color: var(--signal); vertical-align: top; }
 .client { margin-top: 18px; color: var(--signal); }
 .summary { margin-top: 18px; max-width: 58ch; font-size: 18px; line-height: 1.5; }
