@@ -34,8 +34,25 @@ export default function Home() {
     projects: intro.map((w) => ({ title: w.title, category: w.kind })),
   };
 
+  // structured data: who the site is about, for search engines (rendered once, server side)
+  const person = {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: info.author_name,
+    url: info.author_url,
+    image: `${info.author_url}/personal/portrait.webp`,
+    jobTitle: now.position,
+    worksFor: { "@type": "Organization", name: now.company },
+    alumniOf: { "@type": "CollegeOrUniversity", name: info.education[0].univercity },
+    address: { "@type": "PostalAddress", addressLocality: "Baku", addressCountry: "AZ" },
+    knowsAbout: ["Next.js", "React", "React Native", "TypeScript", "Laravel", "Node.js", "AI integration"],
+    sameAs: [info.social.github, info.social.linkedin],
+  };
+
   return (
     <>
+      {/* "<" escaped so the JSON can never close the script tag */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(person).replace(/</g, "\\u003c") }} />
       <SmoothScroll />
       <Scrollbar />
       <Cursor />

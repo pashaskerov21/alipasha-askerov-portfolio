@@ -7,7 +7,7 @@
  * env vars (see .env.example) and never reach the browser. EmailJS needs "Allow EmailJS API for
  * non-browser applications" on (Account → Security) for a server call to be accepted.
  *
- * Spam: a hidden honeypot field and a minimum fill time. Bots fill every field and post at once.
+ * Spam: a hidden honeypot field that people never see and bots fill in.
  */
 
 export type Field = "name" | "email" | "message";
@@ -23,24 +23,21 @@ export type SendState = {
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const MIN_FILL_MS = 1500;
 
 export async function sendMessage(_prev: SendState, form: FormData): Promise<SendState> {
   const get = (k: string) => String(form.get(k) ?? "").trim();
   const values = { name: get("name"), email: get("email"), message: get("message"), company: get("company"), topic: get("topic") };
   const at = Date.now();
 
+  // no length rules: only that the fields are not empty and the address can be answered
   const errors: SendState["errors"] = {};
-  if (values.name.length < 2) errors.name = "Your name, please.";
-  else if (values.name.length > 80) errors.name = "That name is too long.";
+  if (!values.name) errors.name = "Your name, please.";
   if (!EMAIL.test(values.email)) errors.email = "An email I can answer to.";
-  if (values.message.length < 10) errors.message = "A few more words, please.";
-  else if (values.message.length > 4000) errors.message = "Keep it under 4000 characters.";
+  if (!values.message) errors.message = "Write a message, please.";
   if (Object.keys(errors).length) return { status: "error", note: "Check the marked fields.", errors, values, at };
 
-  // bots (checked after validation, so a person who hits send too early still sees the errors): the honeypot is filled, or the form came back faster than a person can type
-  const started = Number(get("t0")) || 0;
-  if (get("website") || (started && at - started < MIN_FILL_MS)) {
+  // bots fill the hidden honeypot field; they get a quiet "sent" and nothing goes out
+  if (get("website")) {
     return { status: "ok", note: "Message sent.", at };
   }
 
@@ -48,7 +45,8 @@ export async function sendMessage(_prev: SendState, form: FormData): Promise<Sen
     service_id: process.env.EMAILJS_SERVICE_ID,
     template_id: process.env.EMAILJS_TEMPLATE_ID,
     user_id: process.env.EMAILJS_PUBLIC_KEY,
-    accessToken: process.env.EMAILJS_PRIVATE_KEY,
+    // only when set (EmailJS "Use Private Key"); undefined drops out of the JSON body
+    accessToken: process.env.EMAILJS_PRIVATE_KEY || undefined,
   };
 
   if (!env.service_id || !env.template_id || !env.user_id) {
@@ -77,7 +75,12 @@ export async function sendMessage(_prev: SendState, form: FormData): Promise<Sen
       }),
       cache: "no-store",
     });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    if (!res.ok) {
+      const why = `EmailJS ${res.status}: ${(await res.text()).slice(0, 200)}`;
+      console.error("[contact]", why);
+      // in dev, show the reason EmailJS gives (wrong key, API disabled for servers, template field...)
+      return { status: "error", note: process.env.NODE_ENV === "production" ? "It did not go through. Try again, or write to me by email." : why, values, at };
+    }
     return { status: "ok", note: "Message sent. I usually answer within a day or two.", at };
   } catch (err) {
     console.error("[contact] send failed:", err);

@@ -13,7 +13,7 @@ const FIRST = NAME.split(" ")[0];
  * server; keys in env). Contact is the last section, so it ends with the site footer.
  */
 export default function Contact() {
-  const { state, action, pending, err, val, formKey, t0 } = useContact();
+  const { state, action, pending, err, val, formKey } = useContact();
   const bad = Object.values(state.errors ?? {});
 
   return (
@@ -23,13 +23,13 @@ export default function Contact() {
         <p className={`${s.mono} ${s.meta}`}><span className={s.pulse} />{STATUS} · {REPLY}</p>
       </header>
 
-      <form key={formKey} action={action} className={s.form} noValidate>
-        <Hidden t0={t0} />
+      <form key={formKey} action={action} className={s.form} noValidate autoComplete="off">
+        <Hidden />
         <p className={s.letter}>
           Hi {FIRST}, I&apos;m{" "}
-          <input name="name" autoComplete="name" placeholder="your name" defaultValue={val("name")} aria-label="Your name" aria-invalid={!!err("name")} />
+          <input name="name" autoComplete="off" placeholder="your name" defaultValue={val("name")} aria-label="Your name" aria-invalid={!!err("name")} />
           {" "}from{" "}
-          <input name="company" autoComplete="organization" placeholder="company (optional)" defaultValue={val("company")} aria-label="Company, optional" />
+          <input name="company" autoComplete="off" placeholder="company" defaultValue={val("company")} aria-label="Company, optional" />
           . I&apos;d like to talk about{" "}
           <span className={s.sel}>
             <select name="topic" defaultValue={val("topic") || TOPICS[0]} aria-label="Topic">
@@ -37,13 +37,13 @@ export default function Contact() {
             </select>
           </span>
           . You can reach me at{" "}
-          <input name="email" type="email" autoComplete="email" placeholder="your email" defaultValue={val("email")} aria-label="Your email" aria-invalid={!!err("email")} />
+          <input name="email" type="email" autoComplete="off" spellCheck={false} placeholder="your email" defaultValue={val("email")} aria-label="Your email" aria-invalid={!!err("email")} />
           .
         </p>
 
         <label className={s.brief}>
           <span className={s.kicker}>The brief</span>
-          <textarea name="message" rows={4} placeholder="A few lines about what you need, and when." defaultValue={val("message")} aria-invalid={!!err("message")} />
+          <textarea name="message" autoComplete="off" rows={4} placeholder="A few lines about what you need, and when." defaultValue={val("message")} aria-invalid={!!err("message")} />
         </label>
 
         <div className={s.sign}>
