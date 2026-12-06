@@ -90,7 +90,7 @@
 }
 .gear svg, .sheetBox header svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .gear[aria-expanded="true"] { border-color: var(--signal); color: var(--signal); }
-.opt button[aria-pressed="true"] { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.opt button[aria-pressed="true"], .opt button[aria-pressed="true"]:hover:not(:disabled) { color: var(--bg); background: var(--fg); border-color: var(--fg); }
 .best { display: flex; justify-content: space-between; align-items: baseline; }
 .best b { font-family: var(--font-display), sans-serif; font-size: 22px; color: var(--fg); letter-spacing: 0; }
 
