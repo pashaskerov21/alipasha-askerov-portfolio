@@ -1,9 +1,10 @@
 /** The armory: each rifle's handling, the sights it can carry, and the difficulty of the round. */
 
-export type WeaponId = "ak74" | "m416" | "m4a1" | "scarl" | "m249";
+export type WeaponId = "ak74" | "m416" | "m249" | "m24";
 export type OpticId = "iron" | "kobra" | "kashtan" | "pso";
 export type ModeId = "easy" | "medium" | "hard";
-export type RoundSecs = 30 | 60;
+/** round length in seconds; 0 is free play: no timer, and the score is not kept */
+export type RoundSecs = 0 | 30 | 60;
 
 export type Weapon = {
   id: WeaponId;
@@ -20,8 +21,8 @@ export type Weapon = {
   length: number;
   /** how the magazine goes in: rocked in from a front hook (AK) or pushed straight up into the well */
   magFit: "rock" | "straight";
-  /** null while the model is not in yet: the rifle shows, locked */
-  model: string | null;
+  /** the rifle's glTF model (public/playground/models) */
+  model: string;
   /** for a model built in one piece: the magazine is what lies in this box (canonical frame, metres) */
   magBox?: { y: [number, number]; z: [number, number] };
   /** how far behind the front post the rear sight may sit (m, default 0.5) */
@@ -35,6 +36,10 @@ export type Weapon = {
   /** hip-fire cone (radians); aimed fire is near exact */
   spread: number;
   credit?: { title: string; author: string; url: string; license: string };
+  /** false: one shot per pull (a bolt or semi-automatic); default is full auto while the trigger is held */
+  auto?: boolean;
+  /** a scoped rifle: aiming looks through its scope, at this magnification, in place of iron sights */
+  scope?: { zoom: number; /** names of the model's meshes that make up its scope (a regular expression) */ meshes: string };
   /** this rifle's recorded sounds (over the shared ones) */
   sounds?: SoundFiles;
 };
@@ -54,25 +59,27 @@ export const SOUNDS: SoundFiles = {};
 export const WEAPONS: Weapon[] = [
   {
     id: "ak74",
-    name: "AK-74",
+    name: "AK-47",
     kind: "Assault rifle",
-    caliber: "5.45×39 mm",
-    rpm: 650,
+    caliber: "7.62×39 mm",
+    rpm: 600,
     mag: 30,
     reload: 2.2,
     reloadEmpty: 2.75,
     length: 0.94,
     magFit: "rock",
-    model: "/playground/models/ak74.glb",
+    model: "/playground/models/ak47-new.glb",
+    // the model is one piece: the magazine is what hangs below the well (canonical frame, metres)
+    magBox: { y: [-1, 0.025], z: [-0.1, 0.085] },
     // a heavy bolt carrier: it climbs hard and wanders; a deep, chunky report
     recoil: { up: 0.0105, side: 0.0032, drift: 0.0011 },
     handling: 1,
     voice: { body: 1500, crack: 0.35, thump: 112, decay: 0.22, tail: 0.14, mech: 950 },
     spread: 0.013,
     credit: {
-      title: "Low-Poly AK-74",
-      author: "TastyTony",
-      url: "https://sketchfab.com/3d-models/low-poly-ak-74-b27f9003622a4c7499bfd8d2a06dc47b",
+      title: "AK47",
+      author: "SD Designer",
+      url: "https://sketchfab.com/3d-models/ak47-72f6f7e25b424142834c4f90aee25af6",
       license: "CC BY 4.0",
     },
   },
@@ -97,56 +104,6 @@ export const WEAPONS: Weapon[] = [
       title: "M416",
       author: "KisameBR",
       url: "https://sketchfab.com/3d-models/m416-c4af2388345b47b995cd5daa8531bde2",
-      license: "CC BY 4.0",
-    },
-  },
-  {
-    id: "m4a1",
-    name: "M4A1",
-    kind: "Carbine",
-    caliber: "5.56×45 mm",
-    rpm: 800,
-    mag: 30,
-    reload: 2.0,
-    reloadEmpty: 2.5,
-    length: 0.84,
-    magFit: "straight",
-    model: "/playground/models/m4a1_rifle.glb",
-    // short and light: quick to the eye, a snappy kick; a loud crack and the buffer spring's twang
-    recoil: { up: 0.0088, side: 0.003, drift: 0.0009 },
-    handling: 0.85,
-    voice: { body: 2300, crack: 0.6, thump: 150, decay: 0.15, tail: 0.11, mech: 2100, ring: 1850 },
-    spread: 0.012,
-    credit: {
-      title: "M4A1 Rifle",
-      author: "ErhanMatur",
-      url: "https://sketchfab.com/3d-models/m4a1-rifle-02dc5977e560464dbf419c2aeac709e2",
-      license: "CC BY 4.0",
-    },
-  },
-  {
-    id: "scarl",
-    name: "SCAR-L",
-    kind: "Assault rifle",
-    caliber: "5.56×45 mm",
-    rpm: 625,
-    mag: 30,
-    reload: 2.2,
-    reloadEmpty: 2.7,
-    length: 0.89,
-    magFit: "straight",
-    model: "/playground/models/scar-l___assault_rifles.glb",
-    // the model is one piece: the magazine is cut out below the well
-    magBox: { y: [-1, -0.04], z: [-0.08, 0.032] },
-    // a slow rate and a big push straight up, but very little sideways; a full, mid report
-    recoil: { up: 0.0096, side: 0.0018, drift: 0.0004 },
-    handling: 1,
-    voice: { body: 1800, crack: 0.42, thump: 125, decay: 0.2, tail: 0.13, mech: 1250 },
-    spread: 0.011,
-    credit: {
-      title: "Scar-L Assault Rifles",
-      author: "abhilash bhaskara",
-      url: "https://sketchfab.com/3d-models/scar-l-assault-rifles-85872c59d11d4616b695e167dc5680f8",
       license: "CC BY 4.0",
     },
   },
@@ -178,6 +135,32 @@ export const WEAPONS: Weapon[] = [
       license: "CC BY 4.0",
     },
   },
+  {
+    id: "m24",
+    name: "M24",
+    kind: "Sniper rifle",
+    caliber: "7.62×51 mm",
+    rpm: 45,
+    mag: 5,
+    reload: 3.3,
+    reloadEmpty: 3.9,
+    length: 1.09,
+    magFit: "straight",
+    model: "/playground/models/m24_sniper_rifle_-_custom_scope.glb",
+    // bolt action: one shot per pull, worked by hand; a long, hard kick; a scope in place of iron sights
+    auto: false,
+    scope: { zoom: 5, meshes: "^MainScope|ScopeGlass" },
+    recoil: { up: 0.022, side: 0.004, drift: 0 },
+    handling: 1.6,
+    voice: { body: 1100, crack: 0.8, thump: 78, decay: 0.34, tail: 0.3, mech: 800 },
+    spread: 0.006,
+    credit: {
+      title: "M24 Sniper Rifle - Custom Scope",
+      author: "M37_R",
+      url: "https://sketchfab.com/3d-models/m24-sniper-rifle-custom-scope-84b72eaf37a54ecb945017e3955455a0",
+      license: "CC BY 4.0",
+    },
+  },
 ];
 
 /**
@@ -197,15 +180,16 @@ export const OPTICS: Optic[] = [
 /**
  * How hard the round is: how long a plate stays up (×), how many stand at once (start → end of the
  * round), the pause between plates (s), what the score is worth, and the share of plates that move.
+ * `reach` is how far the steel stands (m): the range is built out to 75 m, but easy keeps it close.
  */
-export type Mode = { id: ModeId; label: string; note: string; hold: number; crowd: [number, number]; gap: [number, number]; score: number; moving: number };
+export type Mode = { id: ModeId; label: string; note: string; reach: number; hold: number; crowd: [number, number]; gap: [number, number]; score: number; moving: number };
 export const MODES: Mode[] = [
-  { id: "easy", label: "Easy", note: "Steel stays up longer · score ×0.75", hold: 1.6, crowd: [2, 3], gap: [0.55, 1.1], score: 0.75, moving: 0 },
-  { id: "medium", label: "Medium", note: "Standard timing · score ×1", hold: 1, crowd: [2, 4], gap: [0.25, 0.8], score: 1, moving: 0 },
-  { id: "hard", label: "Hard", note: "Steel drops fast and some of it moves · score ×1.5", hold: 0.6, crowd: [3, 5], gap: [0.15, 0.45], score: 1.5, moving: 0.4 },
+  { id: "easy", label: "Easy", note: "Steel out to 35 m, up longer · score ×0.75", reach: 35, hold: 1.6, crowd: [2, 3], gap: [0.55, 1.1], score: 0.75, moving: 0 },
+  { id: "medium", label: "Medium", note: "Steel out to 60 m · score ×1", reach: 60, hold: 1, crowd: [2, 4], gap: [0.25, 0.8], score: 1, moving: 0 },
+  { id: "hard", label: "Hard", note: "Steel out to 75 m, drops fast, some moves · score ×1.5", reach: 75, hold: 0.6, crowd: [3, 5], gap: [0.15, 0.45], score: 1.5, moving: 0.4 },
 ];
 
-export const ROUNDS: RoundSecs[] = [30, 60];
+export const ROUNDS: RoundSecs[] = [30, 60, 0];
 
 export const weaponById = (id: WeaponId) => WEAPONS.find((w) => w.id === id)!;
 export const opticById = (id: OpticId) => OPTICS.find((o) => o.id === id)!;

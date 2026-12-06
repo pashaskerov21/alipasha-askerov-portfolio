@@ -66,7 +66,7 @@ export default function Drawer({ w, onClose }: { w: WorkItem | null; onClose: ()
           {w.links.length > 0 && (
             <p className={s.top} data-in>
               {w.links.map((l) => (
-                <a key={l.href} className={s.go} href={l.href} target="_blank" rel="noreferrer">
+                <a key={l.href} className={s.go} href={l.href} {...(l.href.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer" })}>
                   {l.label === "Live" ? "Visit site" : l.label}<i aria-hidden>↗</i>
                 </a>
               ))}

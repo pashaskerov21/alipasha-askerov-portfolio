@@ -2,8 +2,8 @@ import * as THREE from "three";
 import gsap from "gsap";
 import { buildWorld, BENCH } from "./world";
 import { createTargets, type Target, type Zone } from "./targets";
-import { loadCloud, gunPoints, landmarks as findLandmarks, magPoints, type Landmarks } from "./gun";
-import { buildOptic, glass, lens, type OpticModel } from "./optics";
+import { loadCloud, gunPoints, solidRifle, landmarks as findLandmarks, magPoints, type Landmarks } from "./gun";
+import { buildOptic, glass, lens, type Hardware, type OpticModel } from "./optics";
 import { createAudio } from "./audio";
 import { SOUNDS, modeById, opticById, weaponById, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
 
@@ -90,13 +90,21 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   const vmCam = new THREE.PerspectiveCamera(VM_FOV, 1, 0.01, 10);
   const rig = new THREE.Group();
   vm.add(rig);
+  // light for the real rifle (the points glow on their own)
+  vm.add(new THREE.HemisphereLight(0xffffff, 0x3a3631, 1.5));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(0.6, 1, 0.8); vm.add(sun);
+  let solid: ReturnType<typeof solidRifle> | null = null;
+  /** the scope that is part of the rifle model (M24): where its line of sight and eyepiece are */
+  let ownScope: { cx: number; axis: number; rear: number; r: number } | null = null;
+  /** the rifle is drawn as its real model; its point cloud only serves to find the landmarks */
+  const showView = () => { if (gun) gun.points.visible = false; };
   let gun: ReturnType<typeof gunPoints> | null = null;
   let lm: Landmarks | null = null;
   let top = { muzzleZ: -0.47, boreY: 0.05, topY: 0.08 };
 
   // the sights: built per rifle when first chosen, kept
   type Sight = { model: OpticModel; lens?: ReturnType<typeof lens>; glass?: ReturnType<typeof glass> };
-  const sights = new Map<OpticId, Sight>();
+  const sights = new Map<string, Sight>();
   let sight: Sight | null = null;
 
   // the old magazine, once it leaves the rifle: falls in the range, breaks on the bench
@@ -156,6 +164,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   let ammo = weapon.mag, reloading = false, reloadT = 0, reloadEmpty = false, roundsOut = 1;
   const cues = new Set<string>();
   const rl = { tilt: 0, bolt: 0, dip: 0 };
+  let played = 0; // seconds into the round (free play has no clock to run down)
   let timeLeft = 0, countLeft = 0, lastCount = 4, spawnIn = 0, timeEmit = 0;
   let pausedFrom: Phase = "live";
   let score = 0, streak = 0;
@@ -169,11 +178,10 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   // ───── the rifle ─────
   async function load() {
     const model = weapon.model;
-    if (!model) return;
     setPhase("loading");
     try {
       audio.use({ ...SOUNDS, ...weapon.sounds }, weapon.voice);
-      const cloud = await loadCloud(model, touch ? POINTS_PHONE : POINTS, weapon.length, ev.load, weapon.magBox);
+      const cloud = await loadCloud(model, touch ? POINTS_PHONE : POINTS, weapon.length, ev.load, weapon.magBox, weapon.scope ? new RegExp(weapon.scope.meshes) : undefined);
       if (disposed) return;
       clearRifle();
       lm = findLandmarks(cloud, weapon.rearSight);
@@ -182,6 +190,10 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       gun.u.uPivot.value.copy(lm.pivot);
       flash.position.set(lm.cx, cloud.boreY, cloud.muzzleZ - 0.05);
       rig.add(gun.points);
+      ownScope = cloud.scope ?? null;
+      solid = solidRifle(cloud.solid, gun.u);
+      rig.add(solid.group);
+      showView();
       drop = magPoints(cloud, lm);
       world.scene.add(drop.points);
       fitSight();
@@ -198,6 +210,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   /** a new rifle: the old one's points, sights and magazine go */
   function clearRifle() {
     if (gun) { gsap.killTweensOf(gun.u.uAssemble); rig.remove(gun.points); gun.dispose(); gun = null; }
+    if (solid) { rig.remove(solid.group); solid.dispose(); solid = null; }
     for (const s of sights.values()) disposeSight(s);
     sights.clear();
     sight = null;
@@ -220,8 +233,19 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       sight = null;
     }
     const id = setup.optic;
-    let s = sights.get(id) ?? null;
-    if (!s) {
+    let s = sights.get(ownScope ? "own" : id) ?? null;
+    if (!s && ownScope) {
+      // the rifle's own scope: its eyepiece carries the lens; the eye sits far enough behind it that the lens fills most of the view
+      const r = ownScope.r * 0.74;
+      const eye = r / (0.8 * Math.tan((VM_FOV * D2R) / 2));
+      const hw: Hardware = { group: new THREE.Group(), u: { uAssemble: { value: 1 } }, set() {}, dispose() {} };
+      const model: OpticModel = { id: "iron", body: hw, axis: ownScope.axis, cx: ownScope.cx, rear: ownScope.rear + 0.004, eye, lens: { z: ownScope.rear + 0.004, r } };
+      const ln = lens("rifle", r);
+      s = { model, lens: ln };
+      ln.mesh.position.set(model.cx, model.axis, model.lens!.z);
+      ln.u.tView.value = rt.texture;
+      sights.set("own", s);
+    } else if (!s) {
       const model = buildOptic(id, lm);
       if (model) {
         s = { model };
@@ -526,11 +550,12 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   // ───── the round ─────
   function spawn(dt: number) {
     const mode = modeById(setup.mode);
-    const progress = 1 - timeLeft / setup.secs;
+    const progress = setup.secs ? 1 - timeLeft / setup.secs : Math.min(1, played / 90);
     const want = mode.crowd[0] + Math.round(progress * (mode.crowd[1] - mode.crowd[0]));
     spawnIn -= dt;
     if (targets.up() >= want || spawnIn > 0) return;
-    const free = targets.free();
+    // only the lanes within this difficulty's reach (by depth, so the wide ones at the edge count too)
+    const free = targets.free().filter((t) => -t.z <= mode.reach + 2);
     if (!free.length) return;
     // a mix of near, middle and far steel
     const r = Math.random();
@@ -560,7 +585,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     resetRifle();
     view.yaw = 0; view.pitch = 0; recoil.p = recoil.y = 0;
     turn.identity(); spin.x = spin.y = 0; idleT = 99; // back in the armory the rifle sits as built
-    timeLeft = setup.secs; countLeft = 3; lastCount = 4; spawnIn = 0.4;
+    timeLeft = setup.secs; played = 0; countLeft = 3; lastCount = 4; spawnIn = 0.4;
     targets.reset();
     gsap.to(stance, { v: 1, duration: 0.9, ease: "power3.inOut" });
     setPhase("countdown");
@@ -619,7 +644,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   /** turn the view by a mouse's counts or a thumb's pixels; slower through glass: the turn follows what the eye sees */
   const turnView = (dx: number, dy: number, sens: number) => {
     const o = optic();
-    const seen = THREE.MathUtils.lerp(1, o.mag ?? Math.tan((HIP_FOV * D2R) / 2) / Math.tan((cam.fov * D2R) / 2), eInOut(adsT));
+    // through the rifle's own scope the turn eases by the square root of the magnification (a full 1/zoom feels too sluggish)
+    const seen = THREE.MathUtils.lerp(1, (weapon.scope ? Math.sqrt(weapon.scope.zoom) : o.mag) ?? Math.tan((HIP_FOV * D2R) / 2) / Math.tan((cam.fov * D2R) / 2), eInOut(adsT));
     const k = 1 / Math.max(1, seen);
     view.yaw -= dx * sens * k;
     view.pitch -= dy * sens * k;
@@ -741,7 +767,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (lu.uOn.value <= 0) return;
 
     // a camera as narrow as the lens at this magnification, looking where the shot goes
-    const tE = (rN * Math.tan((HIP_FOV * D2R) / 2)) / (optic().mag ?? 1) * 1.04;
+    const tE = (rN * Math.tan((HIP_FOV * D2R) / 2)) / (weapon.scope?.zoom ?? optic().mag ?? 1) * 1.04;
     rtCam.fov = 2 * Math.atan(tE) / D2R;
     rtCam.position.copy(cam.position);
     rtCam.quaternion.copy(cam.quaternion);
@@ -774,11 +800,12 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       if (c !== lastCount && c > 0) { lastCount = c; ev.count(c); audio.beep(false); }
       if (countLeft <= 0) { ev.count(0); audio.beep(true); setPhase("live"); setTimeout(() => ev.count(null), 650); }
     } else if (phase === "live") {
-      timeLeft = Math.max(0, timeLeft - dt);
+      played += dt;
+      if (setup.secs) timeLeft = Math.max(0, timeLeft - dt);
       spawn(dt);
       timeEmit -= dt;
       if (timeEmit <= 0) { timeEmit = 0.1; hud(); }
-      if (timeLeft <= 0) over();
+      if (setup.secs && timeLeft <= 0) over();
     }
 
     if (running) {
@@ -786,7 +813,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       const interval = 60 / weapon.rpm;
       if (firing && phase === "live" && !reloading && ammo > 0) {
         if (nextShot < now) nextShot = now;
-        while (nextShot <= now && ammo > 0) { shoot(); nextShot += interval; }
+        while (nextShot <= now && ammo > 0) { shoot(); nextShot += interval; if (weapon.auto === false) { firing = false; break; } }
         if (ammo === 0) firing = false;
       }
       stepReload(dt);
@@ -829,7 +856,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (phase === "armory" || phase === "loading") {
       cam.rotation.set(-0.02 + Math.sin(now * 0.11) * 0.015, Math.sin(now * 0.07) * 0.12, 0);
     } else {
-      const breathe = adsT * (o.mag ? 0.00028 * o.mag : 0.00015);
+      const mag = weapon.scope?.zoom ?? o.mag;
+      const breathe = adsT * (mag ? 0.00028 * mag : 0.00015);
       cam.rotation.set(view.pitch + recoil.p - rl.dip * 0.28 + Math.sin(now * 1.3) * breathe, view.yaw + recoil.y + Math.sin(now * 0.7) * breathe * 0.8, 0);
     }
     cam.updateMatrixWorld();
@@ -918,7 +946,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     /** for the automated checks: turn the view */
     look(yaw: number, pitch: number) { view.yaw = yaw; view.pitch = pitch; recoil.p = recoil.y = 0; },
     /** for the automated checks: the state of the rifle */
-    debug: () => ({ adsT, ammo, view: { ...view }, reloading, reloadT, fall: { ...fall, on: fall.on }, lm, aim: { ...aim }, ads: POSE.ads.p.toArray() }),
+    debug: () => ({ adsT, ammo, view: { ...view }, up: targets.list.filter((t) => t.state === "up").map((t) => Math.round(-t.z)), reloading, reloadT, fall: { ...fall, on: fall.on }, lm, aim: { ...aim }, ads: POSE.ads.p.toArray() }),
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);

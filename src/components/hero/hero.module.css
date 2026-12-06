@@ -13,7 +13,7 @@
 .canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
 .top, .layerA, .layerB { position: relative; }
 
-.top, .spec dt, .kicker, .unit, .cat, .mix, .enter {
+.top, .spec dt, .kicker, .unit, .cat, .mix, .enter, .play {
   font-family: var(--font-mono), monospace;
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -35,6 +35,8 @@
 .spec dt { margin-bottom: 8px; }
 .spec dd { font-size: 14px; line-height: 1.4; }
 .cue { text-align: right; }
+/* the playground link: phones only (the desktop header carries it) */
+.play { display: none; }
 .cue span { display: inline-block; color: var(--signal); animation: nudge 2s ease-in-out infinite; }
 @keyframes nudge { 50% { translate: 0 4px; } }
 
@@ -92,6 +94,12 @@
   .spec { grid-template-columns: 1fr 1fr; gap: 16px 14px; }
   .spec dd { font-size: 13px; }
   .cue { display: none; }
+  .play {
+    display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 20px; height: 48px;
+    border: 1px solid var(--line); color: var(--fg); transition: border-color 0.3s, color 0.3s;
+  }
+  .play:active, .play:focus-visible { border-color: var(--signal); color: var(--signal); outline: 0; }
+  .tri { width: 0; height: 0; border-left: 6px solid var(--signal); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
   /* archive text sits under the sphere */
   .layerB { left: 18px; right: 18px; top: auto; bottom: 30px; max-width: none; translate: 0 calc((1 - var(--b)) * 24px); }
   .big { font-size: clamp(32px, 11.5vw, 44px); margin-top: 10px; }

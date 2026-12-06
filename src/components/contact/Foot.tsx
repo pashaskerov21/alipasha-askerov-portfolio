@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Link from "next/link";
 import { scrollToElement } from "@/components/site/scroll";
 import { CITY, NAME } from "./data";
 import { useBakuClock } from "./useContact";
@@ -18,6 +19,7 @@ export default function Foot() {
       <span>© <span ref={year} /> {NAME}</span>
       <span>{CITY} <b>{time || "--:--"}</b> GMT+4</span>
       <span>Built with Next.js · GSAP</span>
+      <Link href="/playground" className={s.play}><i className={s.tri} /> Playground</Link>
       <button type="button" onClick={top}>Back to top ↑</button>
     </footer>
   );

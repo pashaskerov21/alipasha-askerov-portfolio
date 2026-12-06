@@ -118,7 +118,7 @@ export function Links({ w, className }: { w: WorkItem; className?: string }) {
   return (
     <span className={`${k.links} ${className ?? ""}`}>
       {w.links.map((l) => (
-        <a key={l.href} href={l.href} target="_blank" rel="noreferrer">{l.label} ↗</a>
+        <a key={l.href} href={l.href} {...(l.href.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer" })}>{l.label} ↗</a>
       ))}
     </span>
   );

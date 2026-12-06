@@ -33,7 +33,7 @@ const clock = (t: number) => `${pad(Math.floor(t / 60))}:${pad(Math.floor(t % 60
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** how hard the muzzle climbs per shot */
 const recoilLabel = (w: Weapon) => (w.recoil.up < 0.007 ? "Low" : w.recoil.up < 0.009 ? "Medium" : "High");
-/** Playground 01 — Range: a firing range drawn in particles. */
+/** Playground 01 — Range: a particle firing range, shot with real rifle models. */
 export default function Range() {
   const desktop = useMedia(DESKTOP);
   const touch = useMedia(TOUCH);
@@ -202,7 +202,7 @@ function Game({ touch }: { touch: boolean }) {
   const sensRow = touch && <Sens value={sens} onChange={setSens} />;
   const w = weaponById(weapon);
   const md = modeById(mode);
-  const setupLine = `${w.name} · ${md.label} · ${secs}s`;
+  const setupLine = `${w.name} · ${md.label} · ${secs ? secs + "s" : "free play"}`;
   const inRound = phase === "countdown" || phase === "live" || phase === "paused";
   const start = () => { if (touch) landscape(); setResult(null); eng.current?.start(); };
   const resume = () => { if (touch) landscape(); eng.current?.resume(); };
@@ -219,7 +219,7 @@ function Game({ touch }: { touch: boolean }) {
 
         <div className={s.topBar}>
           <span>Range · {setupLine}</span>
-          <b className={s.time}>{clock(hud.time)}</b>
+          <b className={s.time}>{secs ? clock(hud.time) : "Free"}</b>
           <span className={s.score}>
             <b>{hud.score.toLocaleString("en-US")}</b>
             <i data-on={hud.mult > 1 ? "" : undefined}>×{hud.mult} · streak {hud.streak}</i>
@@ -252,15 +252,15 @@ function Game({ touch }: { touch: boolean }) {
 
           <section className={s.panel}>
             <p className={s.kicker}>Range</p>
-            <h1 className={s.title}>Steel at 8 to 75 m.</h1>
-            <p className={s.lede}>A firing range drawn in particles. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier.</p>
+            <h1 className={s.title}>Steel at 8 to {md.reach} m.</h1>
+            <p className={s.lede}>A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier.</p>
 
             <ul className={s.weapons}>
               {WEAPONS.map((x) => (
                 <li key={x.id}>
-                  <button type="button" disabled={!x.model} aria-pressed={weapon === x.id} onClick={() => setWeapon(x.id)}>
+                  <button type="button" aria-pressed={weapon === x.id} onClick={() => setWeapon(x.id)}>
                     <b>{x.name}</b>
-                    <span>{x.model ? x.kind : "Awaiting model"}</span>
+                    <span>{x.kind}</span>
                   </button>
                 </li>
               ))}
@@ -284,11 +284,12 @@ function Game({ touch }: { touch: boolean }) {
             </div>
             <div className={s.opt}>
               <span>Round</span>
-              <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r}s</button>)}</div>
+              <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r ? r + "s" : "Free"}</button>)}</div>
+              {secs === 0 && <p>No timer · the score is not kept</p>}
             </div>
 
             {sensRow}
-            <p className={s.best}>Best · {setupLine} <b>{best.toLocaleString("en-US")}</b></p>
+            {secs > 0 && <p className={s.best}>Best · {setupLine} <b>{best.toLocaleString("en-US")}</b></p>}
             <button type="button" className={s.start} disabled={phase !== "armory"} onClick={start}>
               {phase === "loading" ? `Loading ${Math.round(load * 100)}%` : <>Start <span>→</span></>}
             </button>
@@ -325,7 +326,7 @@ function Game({ touch }: { touch: boolean }) {
       {phase === "paused" && (
         <div className={s.modal}>
           <p className={s.kicker}>Paused</p>
-          <h2 className={s.title}>{clock(hud.time)} left</h2>
+          <h2 className={s.title}>{secs ? clock(hud.time) + " left" : "Free play"}</h2>
           {sensRow && <div className={s.pauseSens}>{sensRow}</div>}
           <div className={s.actions}>
             <button type="button" className={s.start} onClick={resume}>Resume <span>→</span></button>

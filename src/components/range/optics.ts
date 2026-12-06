@@ -296,7 +296,7 @@ const SCREEN_VERT = PLAIN_VERT;
  * where the shot goes), with the reticle, the dark edge of the tube, and the crescent of shadow when
  * the eye is not on the axis yet. Mapped from the lens's own place on screen, so it moves with it.
  */
-export function lens(kind: "kashtan" | "pso", r: number) {
+export function lens(kind: "kashtan" | "pso" | "rifle", r: number) {
   const u = {
     tView: { value: null as THREE.Texture | null },
     uRes: { value: new THREE.Vector2(1, 1) },
@@ -304,7 +304,7 @@ export function lens(kind: "kashtan" | "pso", r: number) {
     uR: { value: 0.4 },
     uAspect: { value: 1 },
     uOn: { value: 0 },
-    uKind: { value: kind === "pso" ? 1 : 0 },
+    uKind: { value: kind === "pso" ? 1 : kind === "rifle" ? 2 : 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: u,
@@ -335,7 +335,17 @@ export function lens(kind: "kashtan" | "pso", r: number) {
         float px = 2. / (uR * uRes.y);
         float w = max(px * .7, .003);
         float aim, thin = 1e3;
-        if (uKind > .5) {
+        if (uKind > 1.5) {
+          // a rifle scope: a duplex reticle (fine in the middle, heavy toward the rim) with mil dots along the fine part
+          aim = 1e3;
+          thin = min(min(seg(q, vec2(-.2, 0.), vec2(.2, 0.)), seg(q, vec2(0., -.2), vec2(0., .2))), 1e3);
+          for (int i = 1; i <= 4; i++) {
+            float d = float(i) * .045;
+            thin = min(thin, min(min(length(q - vec2(d, 0.)), length(q + vec2(d, 0.))), min(length(q - vec2(0., d)), length(q + vec2(0., d)))) - .004);
+          }
+          float heavy = min(min(seg(q, vec2(-1., 0.), vec2(-.2, 0.)), seg(q, vec2(.2, 0.), vec2(1., 0.))), min(seg(q, vec2(0., -1.), vec2(0., -.2)), seg(q, vec2(0., .2), vec2(0., 1.))));
+          c = mix(c, vec3(.9, .89, .86), (1. - smoothstep(w * 1.5, w * 1.5 + px, heavy)) * .92);
+        } else if (uKind > .5) {
           // PSO-1: the chevron, three smaller ones below for long range, the windage ticks, the rangefinder
           aim = chev(q, vec2(0.), vec2(.055, -.075));
           for (int i = 1; i <= 3; i++) thin = min(thin, chev(q, vec2(0., -.07 - float(i) * .075), vec2(.032, -.042)));

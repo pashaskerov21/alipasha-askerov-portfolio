@@ -21,7 +21,12 @@ export type Cloud = {
   boreY: number;
   /** top of the receiver, where a sight sits */
   topY: number;
+  /** the model's own surfaces in the same frame (the real rifle, as built), each vertex tagged with its part */
+  solid: SolidPart[];
+  /** a scope on the model itself: its line of sight and the back (eye end) of it, if `scopeMeshes` named it */
+  scope?: { cx: number; axis: number; rear: number; r: number };
 };
+export type SolidPart = { geo: THREE.BufferGeometry; mat: THREE.Material | THREE.Material[] };
 
 /** Where things are on the rifle (all in the cloud's frame, metres). */
 export type Landmarks = {
@@ -43,7 +48,7 @@ export type Landmarks = {
 
 export const PART = { body: 0, bolt: 1, mag: 2, round: 3, release: 4 } as const;
 const partOf = (bone: string) =>
-  /bolt|handle/i.test(bone) ? PART.bolt : /release/i.test(bone) ? PART.release : /bullet/i.test(bone) ? PART.round : /mag/i.test(bone) ? PART.mag : PART.body;
+  /bolt|handle/i.test(bone) ? PART.bolt : /release/i.test(bone) ? PART.release : /bullet/i.test(bone) ? PART.round : /mag|clip/i.test(bone) ? PART.mag : PART.body;
 const isMag = (p: number) => p === PART.mag || p === PART.round;
 /** a part without bones: from the name of its node or the nearest named one above it */
 const nodePart = (o: THREE.Object3D | null) => { for (; o; o = o.parent) { const k = partOf(o.name); if (k !== PART.body) return k; } return PART.body; };
@@ -147,6 +152,8 @@ export async function loadCloud(
   url: string, n: number, length: number, onProgress?: (p: number) => void,
   /** for a model built in one piece: points in this box (canonical frame) are the magazine */
   magBox?: { y: [number, number]; z: [number, number] },
+  /** meshes whose names match are the rifle's own scope: its line of sight is found from them */
+  scopeMeshes?: RegExp,
 ): Promise<Cloud> {
   const gltf = await new GLTFLoader().loadAsync(url, (e) => e.total && onProgress?.(e.loaded / e.total));
   const root = gltf.scene;
@@ -154,6 +161,7 @@ export async function loadCloud(
 
   const s = soup();
   const v = new THREE.Vector3();
+  const pieces: { world: Float32Array; index: ArrayLike<number> | null; vpart: Uint8Array; uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined; groups: THREE.BufferGeometry["groups"]; name: string; mat: THREE.Material | THREE.Material[] }[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
@@ -175,6 +183,7 @@ export async function loadCloud(
         vpart[i] = partOf(sk.skeleton.bones[bi]?.name ?? "");
       }
     }
+    pieces.push({ world, index: g.index?.array ?? null, vpart, uv: g.attributes.uv, groups: g.groups, name: m.name, mat: m.material });
     // the tone: the material colour, times its texture where it has one (read per vertex)
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
     const base = mat.color ?? new THREE.Color(0.08, 0.08, 0.08);
@@ -257,7 +266,86 @@ export async function loadCloud(
   }
   boreY /= Math.max(1, bn);
 
-  return { n, pos, part, tone, warm, edge, sight: new Float32Array(n), muzzleZ, boreY, topY };
+  // the real surfaces, into the same frame: baked (posed, scaled, turned), with each vertex's part
+  const sb = new THREE.Box3(), sv: number[][] = [];
+  const solid: SolidPart[] = pieces.map((pc) => {
+    const isScope = !!scopeMeshes && scopeMeshes.test(pc.name);
+    const cnt = pc.world.length / 3;
+    const out = new Float32Array(cnt * 3), ap = new Float32Array(cnt);
+    for (let i = 0; i < cnt; i++) {
+      p.set(pc.world[i * 3], pc.world[i * 3 + 1], pc.world[i * 3 + 2]).sub(center);
+      const x = p.dot(eX) * k, y = p.dot(eY) * k, z = p.dot(eZ) * k;
+      out[i * 3] = x; out[i * 3 + 1] = y; out[i * 3 + 2] = z;
+      if (isScope) { sb.expandByPoint(p.set(x, y, z)); sv.push([x, y, z]); }
+      let part: number = pc.vpart[i];
+      if (magBox && y >= magBox.y[0] && y <= magBox.y[1] && z >= magBox.z[0] && z <= magBox.z[1]) part = PART.mag;
+      if (part === PART.round && y > magTop + 0.004) part = PART.body;
+      ap[i] = part;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(out, 3));
+    geo.setAttribute("aPart", new THREE.BufferAttribute(ap, 1));
+    if (pc.uv) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(pc.uv.array as ArrayLike<number>), 2));
+    if (pc.index) geo.setIndex(Array.from(pc.index));
+    for (const g of pc.groups) geo.addGroup(g.start, g.count, g.materialIndex);
+    geo.computeVertexNormals();
+    return { geo, mat: pc.mat };
+  });
+
+  // the scope: its axis is the middle of its tube; the eye end is the rearmost slice, whose height gives the eyepiece
+  let scope: Cloud["scope"];
+  if (sv.length) {
+    const rear = sb.max.z;
+    let lo = Infinity, hi = -Infinity, xl = Infinity, xh = -Infinity;
+    for (const q of sv) if (q[2] > rear - 0.012) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); xl = Math.min(xl, q[0]); xh = Math.max(xh, q[0]); }
+    scope = { cx: (xl + xh) / 2, axis: (lo + hi) / 2, rear, r: Math.min(hi - lo, xh - xl) / 2 };
+  }
+
+  return { n, pos, part, tone, warm, edge, sight: new Float32Array(n), muzzleZ, boreY, topY, solid, scope };
+}
+
+/**
+ * The real rifle: the model's own surfaces, lit, in the cloud's frame. The bolt, the magazine, its
+ * rounds and the catch move with the same uniforms as the points, so a reload plays the same.
+ */
+export function solidRifle(parts: SolidPart[], u: GunUniforms) {
+  const group = new THREE.Group();
+  const mats: THREE.Material[] = [];
+  const patch = (m: THREE.Material) => {
+    const c = m.clone();
+    const st = c as THREE.MeshStandardMaterial;
+    if (st.isMeshStandardMaterial) { st.metalness = Math.min(0.5, st.metalness); st.roughness = Math.max(0.55, st.roughness); }
+    c.onBeforeCompile = (sh) => {
+      for (const k of ["uBolt", "uMagRot", "uMagOff", "uPivot", "uMagVis", "uRounds", "uRelease"] as const) sh.uniforms[k] = u[k];
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", `#include <common>
+          attribute float aPart;
+          uniform float uBolt, uMagRot, uMagVis, uRounds, uRelease;
+          uniform vec3 uMagOff, uPivot;`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          float gBolt = step(.5, aPart) * step(aPart, 1.5);
+          float gMag = step(1.5, aPart) * step(aPart, 3.5);
+          float gRnd = step(2.5, aPart) * step(aPart, 3.5);
+          float gRel = step(3.5, aPart);
+          transformed.z += gBolt * uBolt * .085 - gRel * uRelease * .005;
+          if (gMag > .5) {
+            vec3 q = transformed - uPivot;
+            float cc = cos(uMagRot), ss = sin(uMagRot);
+            q = vec3(q.x, q.y * cc - q.z * ss, q.y * ss + q.z * cc);
+            transformed = q + uPivot + uMagOff;
+            if (uMagVis < .5 || (gRnd > .5 && uRounds < .5)) transformed = vec3(0.);
+          }`);
+    };
+    c.customProgramCacheKey = () => "gun-solid";
+    mats.push(c);
+    return c;
+  };
+  for (const pt of parts) {
+    const mesh = new THREE.Mesh(pt.geo, Array.isArray(pt.mat) ? pt.mat.map(patch) : patch(pt.mat));
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  }
+  return { group, dispose: () => { for (const pt of parts) pt.geo.dispose(); mats.forEach((m) => m.dispose()); } };
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
+import Link from "next/link";
 import s from "./hero.module.css";
 import i from "./intro.module.css";
 import { reducedMotion, useIntro, type HeroProps } from "./intro";
@@ -132,6 +133,8 @@ export default function Hero({ data, play }: HeroProps) {
             <div data-in><dt>Core stack</dt><dd>{data.stack.slice(0, 4).join(" · ")}</dd></div>
             <div data-in className={s.cue}><dt>Scroll</dt><dd>Into the archive <span>↓</span></dd></div>
           </dl>
+          {/* phones have no header link: the playground (a firing range) is offered here */}
+          <Link href="/playground" className={s.play} data-in><i className={s.tri} /> Playground · Range</Link>
         </div>
 
         {/* archive stage */}

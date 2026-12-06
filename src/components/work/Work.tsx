@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Flip } from "gsap/Flip";
 import type { WorkItem, WorkTier } from "@/types/work";
 import { TIERS, WORK, EKSPERTIZA_RATIO, HOT, count, gsap, ScrollTrigger, useGSAP, reduced, rise, unit, useReveal, Mark, Rise, Shot, Status } from "./kit";
 import Drawer from "./Drawer";
-import Trace from "./Trace";
-import { signalOf } from "./scope";
+import ToolIcon from "./ToolIcon";
 import s from "./work.module.css";
 import { useKinetic } from "@/components/motion/kinetic";
 
@@ -117,21 +116,13 @@ export default function Work() {
 
 function Frame({ w, hidden, onOpen }: { w: WorkItem; hidden: boolean; onOpen: () => void }) {
   const title = useRef<HTMLSpanElement>(null);
-  const [hot, setHot] = useState(false);
-  const sig = useMemo(() => signalOf(w), [w]);
   const sh = w.shots;
   const sel = w.tier === "selected";
   const sizes = sel ? "(max-width: 760px) 92vw, 58vw" : w.tier === "archive" ? "(max-width: 760px) 46vw, 16vw" : "(max-width: 760px) 92vw, 25vw";
 
   let visual: React.ReactNode;
   if (w.tier === "tool") {
-    // own tools carry no captures: each draws its own signal from its record
-    visual = (
-      <div className={s.scope}>
-        <span className={s.sHud}><span>CH {sig.id}</span><span>{sig.harm.length} harmonics</span></span>
-        <Trace w={w} hot={hot} dense className={s.scopeCv} />
-      </div>
-    );
+    visual = null; // own tools are a spec card instead (below)
   } else if (sh.screens) {
     // the app's assistant between two of its screens
     const [l, r] = [sh.screens[0], sh.screens[1]];
@@ -167,7 +158,24 @@ function Frame({ w, hidden, onOpen }: { w: WorkItem; hidden: boolean; onOpen: ()
     );
   }
 
-  const body = (
+  // own tools carry no captures: a spec card (header strip, icon and name, a key / value list)
+  const body = w.tier === "tool" ? (
+    <span className={s.spec}>
+      <span className={s.specHd}><span>CH {unit(w)}</span><Status s={w.status} short /></span>
+      <span className={s.specMid}>
+        <ToolIcon slug={w.slug} className={s.specIc} ring={s.specRing} />
+        <span className={s.specTx}>
+          <Rise ref={title} className={s.t} text={w.title} />
+          <span className={s.specSum}>{w.summary}</span>
+        </span>
+      </span>
+      <span className={s.specDl}>
+        <span>Kind</span><b>{w.kind}</b>
+        <span>Stack</span><b>{w.stack.join(" · ")}</b>
+        <span>Role</span><b>{w.role}</b>
+      </span>
+    </span>
+  ) : (
     <>
       {visual}
       <span className={s.cap}>
@@ -185,8 +193,7 @@ function Frame({ w, hidden, onOpen }: { w: WorkItem; hidden: boolean; onOpen: ()
     "data-flip": "",
     "data-reveal": "",
     hidden,
-    onPointerEnter: () => { setHot(true); rise(title.current); },
-    onPointerLeave: () => setHot(false),
+    onPointerEnter: () => rise(title.current),
   };
 
   // every project opens its file; the file carries the links to the live site

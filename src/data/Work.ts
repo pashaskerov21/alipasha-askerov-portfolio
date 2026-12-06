@@ -326,6 +326,19 @@ const WorkData: WorkItem[] = [
     status: "live",
     shots: {},
   },
+  {
+    slug: "poligon",
+    title: "Poligon",
+    tier: "tool",
+    era: "own",
+    kind: "Browser game",
+    role: "Built for myself",
+    stack: ["Next.js", "three.js", "TypeScript"],
+    summary: "A firing range drawn in particles: real rifle models, a magnified sniper scope, pop-up steel from near to far.",
+    links: [{ label: "Play", href: "/playground" }],
+    status: "live",
+    shots: {},
+  },
 ];
 
 export default WorkData;

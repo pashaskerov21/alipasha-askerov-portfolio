@@ -1,13 +1,17 @@
 .foot {
-  display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px 32px; align-items: center;
+  display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 12px 32px; align-items: center;
   margin-top: 96px; padding: 20px 0 0; border-top: 1px solid var(--line);
   font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim);
 }
 .foot b { font-weight: 400; color: var(--fg); }
 .foot button { padding: 0; background: none; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--fg); cursor: pointer; transition: color 0.3s; }
 .foot button:hover, .foot button:focus-visible { color: var(--signal); outline: 0; }
+.foot .play { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); transition: color 0.3s; }
+.foot .play:hover, .foot .play:focus-visible { color: var(--signal); outline: 0; }
+.tri { width: 0; height: 0; border-left: 6px solid var(--signal); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 @media (max-width: 760px) {
   .foot { grid-template-columns: 1fr auto; margin-top: 64px; }
   .foot span:nth-child(3) { display: none; }
+  .foot .play { grid-column: 1; }
   .foot button { grid-column: 2; justify-self: end; }
 }
