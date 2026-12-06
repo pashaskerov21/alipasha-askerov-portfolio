@@ -133,6 +133,7 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
   const baseMat = new THREE.MeshBasicMaterial({ color: 0x1a1a17 });
   const baseGeo = new THREE.BoxGeometry(0.7, 0.12, 0.3);
 
+  let poster = false; // a photo stands in for the plates
   const list: Target[] = [];
   for (const [dist, count] of LANES) {
     const room = Math.min(Math.atan((sideX(-dist) - 2.2) / dist), 0.44);
@@ -182,20 +183,41 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
     list,
     fx: fx.u,
     /** plates that can be hit right now */
-    live: () => list.filter((t) => t.state === "rising" || t.state === "up").flatMap((t) => [t.head, t.body]),
+    live: () => list.filter((t) => t.state === "rising" || t.state === "up").flatMap((t) => (poster ? [t.body] : [t.head, t.body])),
     up: () => list.filter((t) => t.state === "rising" || t.state === "up").length,
     free: () => list.filter((t) => t.state === "down"),
     /** bring a plate up for `hold` seconds; `speed` (m/s) sets it sliding along its track */
     raise(t: Target, hold: number, speed = 0) {
       t.state = "rising"; t.t = 0; t.hold = hold;
-      t.body.visible = t.head.visible = true;
+      t.body.visible = true; t.head.visible = !poster;
       // the track: as wide as the lane allows (at least a couple of metres), crossed at `speed`
       const amp = Math.max(0, Math.min(1.6 + t.dist * 0.035, t.room + 1.2));
       t.move = speed > 0 && amp > 0.6 ? { amp, w: speed / amp, ph: Math.random() * Math.PI * 2, t: 0 } : null;
     },
+    /** a photo as a poster in place of the plates: shown whole, uncropped, in its own proportions (kept in the browser only); null brings the steel back */
+    setFace(img: HTMLImageElement | null) {
+      if (bodyMat.map !== tex.body) bodyMat.map?.dispose();
+      poster = !!img;
+      for (const t of list) {
+        t.head.visible = !img;
+        if (!img) { t.body.scale.set(1, 1, 1); t.body.position.y = POST + BODY_H / 2; }
+      }
+      if (!img) { bodyMat.map = tex.body; bodyMat.needsUpdate = true; return; }
+      const sw = img.naturalWidth, sh = img.naturalHeight, M = 1.05;
+      const pw = sw >= sh ? M : (M * sw) / sh, ph = sw >= sh ? (M * sh) / sw : M;
+      const k = Math.min(1, 1024 / Math.max(sw, sh));
+      const c = document.createElement("canvas");
+      c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      bodyMat.map = t; bodyMat.needsUpdate = true;
+      for (const tg of list) { tg.body.scale.set(pw / BODY_W, ph / BODY_H, 1); tg.body.position.y = POST + ph / 2; }
+    },
     /** everything lies down (the round ended) */
     drop() { for (const t of list) if (t.state === "rising" || t.state === "up") { t.state = "falling"; t.t = 0; } },
-    reset() { for (const t of list) { t.state = "down"; t.t = 0; t.move = null; place(t, 0); t.pivot.rotation.x = DOWN; t.body.visible = t.head.visible = true; } },
+    reset() { for (const t of list) { t.state = "down"; t.t = 0; t.move = null; place(t, 0); t.pivot.rotation.x = DOWN; t.body.visible = true; t.head.visible = !poster; } },
     /** advance the plates; `onEscape` is told when one lies back down unhit */
     update(dt: number, onEscape: (t: Target) => void) {
       for (const t of list) {
@@ -217,7 +239,7 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
           // the bare post folds down after the plates have gone
           const k = Math.min(1, Math.max(0, t.t - 0.15) / FALL);
           t.pivot.rotation.x = DOWN * k * k;
-          if (t.t > 0.9) { t.state = "down"; t.t = 0; t.move = null; place(t, 0); t.body.visible = t.head.visible = true; }
+          if (t.t > 0.9) { t.state = "down"; t.t = 0; t.move = null; place(t, 0); t.body.visible = true; t.head.visible = !poster; }
         }
       }
     },
@@ -227,7 +249,7 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
       t.root.updateMatrixWorld(true);
       const nHead = Math.round(fx.SEG * 0.3);
       fx.emit(fx.SEG, now, (k, o) => {
-        const isHead = k < nHead;
+        const isHead = !poster && k < nHead;
         if (isHead) {
           const r = Math.sqrt(Math.random()) * HEAD_R, a = Math.random() * Math.PI * 2;
           local.set(Math.cos(a) * r, Math.sin(a) * r, 0);
@@ -254,6 +276,7 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
     },
     dispose() {
       fx.dispose();
+      if (bodyMat.map !== tex.body) bodyMat.map?.dispose();
       [bodyGeo, headGeo, postGeo, baseGeo, bodyMat, headMat, postMat, baseMat, tex.body, tex.head].forEach((d) => d.dispose());
     },
   };

@@ -200,6 +200,16 @@ function Game({ touch }: { touch: boolean }) {
     try { localStorage.setItem(SENS_KEY, String(sens)); } catch { /* private mode: not kept */ }
   }, [sens]);
   const sensRow = touch && <Sens value={sens} onChange={setSens} />;
+  // a photo shown whole as a poster target: read, cropped and kept in the browser only
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [face, setFace] = useState(false);
+  const pickFace = (f: File | null) => {
+    if (!f) { eng.current?.setFace(null); setFace(false); return; }
+    const url = URL.createObjectURL(f), img = new Image();
+    img.onload = () => { eng.current?.setFace(img); setFace(true); URL.revokeObjectURL(url); };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  };
   const w = weaponById(weapon);
   const md = modeById(mode);
   const setupLine = `${w.name} · ${md.label} · ${secs ? secs + "s" : "free play"}`;
@@ -286,6 +296,16 @@ function Game({ touch }: { touch: boolean }) {
               <span>Round</span>
               <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r ? r + "s" : "Free"}</button>)}</div>
               {secs === 0 && <p>No timer · the score is not kept</p>}
+            </div>
+
+            <div className={s.opt}>
+              <span>Target photo</span>
+              <div>
+                <button type="button" onClick={() => fileRef.current?.click()}>{face ? "Change" : "Upload"}</button>
+                {face && <button type="button" onClick={() => pickFace(null)}>Remove</button>}
+              </div>
+              <p className={s.faceNote}>Own photo or one you have consent for. It stays in your browser.</p>
+              <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickFace(e.target.files?.[0] ?? null); e.target.value = ""; }} />
             </div>
 
             {sensRow}

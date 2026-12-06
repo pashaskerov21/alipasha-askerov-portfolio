@@ -79,6 +79,7 @@
   font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.08em; transition: color 0.3s, border-color 0.3s, background 0.3s;
 }
 .opt button + button { border-left: 0; }
+.root[data-touch] .opt p.faceNote { display: block; grid-column: 1 / -1; font-size: 8px; }
 .opt button:hover { color: var(--fg); }
 .opt button[aria-pressed="true"] { color: var(--bg); background: var(--fg); border-color: var(--fg); }
 .best { display: flex; justify-content: space-between; align-items: baseline; }

@@ -562,7 +562,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     const band = free.filter((t) => (r < 0.36 ? t.dist < 20 : r < 0.7 ? t.dist >= 20 && t.dist < 45 : t.dist >= 45));
     const pool = band.length ? band : free;
     const t = pool[Math.floor(Math.random() * pool.length)];
-    const hold = (1.3 + (t.dist / 75) * 2.4) * (1 - 0.22 * progress) * (0.85 + Math.random() * 0.3) * mode.hold;
+    const hold = (2 + (t.dist / 75) * 2.4) * (1 - 0.22 * progress) * (0.85 + Math.random() * 0.3) * mode.hold;
     // hard: some plates slide along their track (a moving plate gets a little longer)
     const moving = t.dist >= 12 && Math.random() < mode.moving;
     targets.raise(t, moving ? hold * 1.25 : hold, moving ? 1.1 + Math.random() * 1.2 : 0);
@@ -931,6 +931,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       hud();
     },
     toggleMute,
+    /** a photo shown whole as a poster target (null = plain steel) */
+    setFace: (img: HTMLImageElement | null) => targets.setFace(img),
     /** for the automated checks (development only): turn the view onto a standing plate */
     aimAtTarget(zone: Zone = "body") {
       const t = targets.list.find((x) => x.state === "up");
