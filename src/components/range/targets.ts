@@ -26,7 +26,10 @@ const BODY_W = 0.6, BODY_H = 0.8, HEAD_R = 0.17, POST = 0.62, GAP = 0.07;
 const DOWN = -Math.PI / 2 + 0.03;
 const RISE = 0.2, FALL = 0.28;
 /** Where the steel stands: near lanes hold fewer plates, far lanes more. */
-const LANES: [number, number][] = [[8, 3], [12, 3], [18, 4], [25, 4], [35, 4], [45, 4], [60, 4], [75, 3]];
+// depth (m) and how many plates stand there. Easy reaches 35 m, medium 60 m, hard 75 m; counted up to each reach:
+// desktop 30 / 50 / 70 plates, a phone 25 / 40 / 50
+const LANES: [number, number][] = [[8, 4], [12, 4], [15, 4], [18, 5], [22, 5], [28, 4], [35, 4], [40, 5], [46, 5], [52, 5], [60, 5], [66, 6], [70, 7], [75, 7]];
+const LANES_PHONE: [number, number][] = [[8, 3], [12, 3], [15, 3], [18, 4], [22, 4], [28, 4], [35, 4], [40, 4], [46, 4], [52, 4], [60, 3], [66, 3], [70, 3], [75, 4]];
 
 function plateTexture(kind: Zone) {
   const c = document.createElement("canvas");
@@ -135,7 +138,7 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
 
   let poster = false; // a photo stands in for the plates
   const list: Target[] = [];
-  for (const [dist, count] of LANES) {
+  for (const [dist, count] of phone ? LANES_PHONE : LANES) {
     const room = Math.min(Math.atan((sideX(-dist) - 2.2) / dist), 0.44);
     for (let k = 0; k < count; k++) {
       const a = count === 1 ? 0 : -room + (2 * room * k) / (count - 1) + (Math.random() - 0.5) * 0.06;

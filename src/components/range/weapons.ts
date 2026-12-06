@@ -3,7 +3,7 @@
 export type WeaponId = "ak74" | "m416" | "m249" | "m24";
 export type OpticId = "iron" | "kobra" | "kashtan" | "pso";
 export type ModeId = "easy" | "medium" | "hard";
-/** round length in seconds; 0 is free play (no timer, the score is not kept); -1 is "clear": every plate stands until hit, against the stopwatch */
+/** round length in seconds; 0 is free play (no timer, the score is not kept); -1 is "fun": every plate stands until hit, against the stopwatch */
 export type RoundSecs = -1 | 0 | 30 | 60;
 /** limited: a magazine, then a reload; infinite: no magazine to change */
 export type AmmoId = "limited" | "infinite";

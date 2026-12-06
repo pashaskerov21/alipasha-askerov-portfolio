@@ -20,7 +20,7 @@ export type Hit = { id: number; points: number; head: boolean; dist: number; mul
 export type Result = {
   score: number; shots: number; hits: number; heads: number; accuracy: number; headRate: number;
   bestStreak: number; longest: number; shown: number; best: number; isBest: boolean;
-  /** a clear round: how long it took (s); `best` is then the best time */
+  /** the fun round: how long it took (s); `best` is then the best time */
   clear: boolean; time: number;
 };
 export type Events = {
@@ -48,10 +48,9 @@ const TOUCH_SENS = 0.0045;
 const D2R = THREE.MathUtils.DEG2RAD;
 const mult = (streak: number) => (streak >= 10 ? 4 : streak >= 6 ? 3 : streak >= 3 ? 2 : 1);
 const isClear = (s: Setup) => s.secs < 0;
-/** a clear round never reloads */
-const isInfinite = (s: Setup) => s.ammo === "infinite" || isClear(s);
+const isInfinite = (s: Setup) => s.ammo === "infinite";
 // the best score (timed rounds) or the best time (clear); infinite ammo keeps its own
-const bestKey = (s: Setup) => `range:${isClear(s) ? "time" : "best"}:${s.weapon}:${isClear(s) ? "" : s.secs + ":"}${s.mode}${isInfinite(s) && !isClear(s) ? ":inf" : ""}`;
+const bestKey = (s: Setup) => `range:${isClear(s) ? "time" : "best"}:${s.weapon}:${isClear(s) ? "" : s.secs + ":"}${s.mode}${isInfinite(s) ? ":inf" : ""}`;
 const readBest = (s: Setup) => {
   try {
     // bests from before the modes count as medium
@@ -183,7 +182,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   let score = 0, streak = 0;
   const stats = { shots: 0, hits: 0, heads: 0, bestStreak: 0, longest: 0, shown: 0 };
   let hitId = 0;
-  let endAt = -1; // a clear round: when the result comes up, once the last plate is down
+  let endAt = -1; // the fun round: when the result comes up, once the last plate is down
 
   const setPhase = (p: Phase) => { phase = p; ev.phase(p); };
   const hud = () => ev.hud({
@@ -450,7 +449,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     targets.shatter(t, zone, at, dir, now);
     audio.ping(head, t.dist);
     ev.hit({ id: ++hitId, points: pts, head, dist: Math.round(t.dist), mult: m });
-    // a clear round ends a moment after the last plate goes (the clock stops now)
+    // a fun round ends a moment after the last plate goes (the clock stops now)
     if (isClear(setup) && targets.up() === 0 && endAt < 0) { endAt = now + 0.8; firing = false; }
     hud();
   }
@@ -571,7 +570,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   }
 
   // ───── the round ─────
-  /** a clear round: every plate within reach stands at once and stays until hit */
+  /** the fun round: every plate within reach stands at once and stays until hit */
   function raiseAll() {
     const mode = modeById(setup.mode);
     for (const t of targets.free()) {

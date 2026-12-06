@@ -214,8 +214,8 @@ function Game({ touch }: { touch: boolean }) {
   };
   const w = weaponById(weapon);
   const md = modeById(mode);
-  const clearRound = secs < 0, infinite = ammoMode === "infinite" || clearRound;
-  const setupLine = `${w.name} · ${md.label} · ${secs > 0 ? secs + "s" : clearRound ? "clear" : "free play"}${infinite && !clearRound ? " · ∞" : ""}`;
+  const clearRound = secs < 0, infinite = ammoMode === "infinite";
+  const setupLine = `${w.name} · ${md.label} · ${secs > 0 ? secs + "s" : clearRound ? "fun" : "free play"}${infinite ? " · ∞" : ""}`;
   // the settings: inline in the armory on a desktop, in the gear menu on a phone
   const rows = (
     <>
@@ -226,17 +226,17 @@ function Game({ touch }: { touch: boolean }) {
       </div>
       <div className={s.opt}>
         <span>Round</span>
-        <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r > 0 ? r + "s" : r === 0 ? "Free" : "Clear"}</button>)}</div>
+        <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r > 0 ? r + "s" : r === 0 ? "Free" : "Fun"}</button>)}</div>
         {secs === 0 && <p>No timer · the score is not kept</p>}
-        {clearRound && <p>Every plate stands until you hit it · against the clock</p>}
+        {clearRound && <p>Every plate stands until you hit it · against the clock · {md.label.toLowerCase()} reach</p>}
       </div>
       <div className={s.opt}>
         <span>Ammo</span>
         <div>
-          <button type="button" aria-pressed={!infinite} disabled={clearRound} onClick={() => setAmmoMode("limited")}>Limited</button>
-          <button type="button" aria-pressed={infinite} disabled={clearRound} onClick={() => setAmmoMode("infinite")}>Infinite</button>
+          <button type="button" aria-pressed={!infinite} onClick={() => setAmmoMode("limited")}>Limited</button>
+          <button type="button" aria-pressed={infinite} onClick={() => setAmmoMode("infinite")}>Infinite</button>
         </div>
-        <p>{clearRound ? "A clear round has no magazine to change" : infinite ? "No reloads" : "A magazine, then a reload"}</p>
+        <p>{infinite ? "No reloads" : "A magazine, then a reload"}</p>
       </div>
       <div className={s.opt}>
         <span>Target photo</span>
