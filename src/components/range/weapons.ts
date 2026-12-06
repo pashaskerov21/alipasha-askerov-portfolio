@@ -3,8 +3,10 @@
 export type WeaponId = "ak74" | "m416" | "m249" | "m24";
 export type OpticId = "iron" | "kobra" | "kashtan" | "pso";
 export type ModeId = "easy" | "medium" | "hard";
-/** round length in seconds; 0 is free play: no timer, and the score is not kept */
-export type RoundSecs = 0 | 30 | 60;
+/** round length in seconds; 0 is free play (no timer, the score is not kept); -1 is "clear": every plate stands until hit, against the stopwatch */
+export type RoundSecs = -1 | 0 | 30 | 60;
+/** limited: a magazine, then a reload; infinite: no magazine to change */
+export type AmmoId = "limited" | "infinite";
 
 export type Weapon = {
   id: WeaponId;
@@ -182,14 +184,16 @@ export const OPTICS: Optic[] = [
  * round), the pause between plates (s), what the score is worth, and the share of plates that move.
  * `reach` is how far the steel stands (m): the range is built out to 75 m, but easy keeps it close.
  */
-export type Mode = { id: ModeId; label: string; note: string; reach: number; hold: number; crowd: [number, number]; gap: [number, number]; score: number; moving: number };
+export type Mode = { id: ModeId; label: string; note: string; reach: number; hold: number; crowd: [number, number]; gap: [number, number]; score: number; moving: number;
+  /** where the next plate stands: the share that is near (first third of the reach), middle, and far (the rest) */
+  mix: [number, number, number] };
 export const MODES: Mode[] = [
-  { id: "easy", label: "Easy", note: "Steel out to 35 m, up longer · score ×0.75", reach: 35, hold: 1.6, crowd: [2, 3], gap: [0.55, 1.1], score: 0.75, moving: 0 },
-  { id: "medium", label: "Medium", note: "Steel out to 60 m · score ×1", reach: 60, hold: 1, crowd: [2, 4], gap: [0.25, 0.8], score: 1, moving: 0 },
-  { id: "hard", label: "Hard", note: "Steel out to 75 m, drops fast, some moves · score ×1.5", reach: 75, hold: 0.6, crowd: [3, 5], gap: [0.15, 0.45], score: 1.5, moving: 0.4 },
+  { id: "easy", label: "Easy", note: "Steel out to 35 m, up longer · score ×0.75", reach: 35, hold: 1.6, crowd: [2, 3], gap: [0.55, 1.1], score: 0.75, moving: 0, mix: [0.5, 0.4, 0.1] },
+  { id: "medium", label: "Medium", note: "Steel out to 60 m · score ×1", reach: 60, hold: 1, crowd: [2, 4], gap: [0.25, 0.8], score: 1, moving: 0, mix: [0.4, 0.4, 0.2] },
+  { id: "hard", label: "Hard", note: "Steel out to 75 m, drops fast, some moves · score ×1.5", reach: 75, hold: 0.6, crowd: [3, 5], gap: [0.15, 0.45], score: 1.5, moving: 0.4, mix: [0.3, 0.35, 0.35] },
 ];
 
-export const ROUNDS: RoundSecs[] = [30, 60, 0];
+export const ROUNDS: RoundSecs[] = [30, 60, 0, -1];
 
 export const weaponById = (id: WeaponId) => WEAPONS.find((w) => w.id === id)!;
 export const opticById = (id: OpticId) => OPTICS.find((o) => o.id === id)!;

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import Link from "next/link";
 import { createRange, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
-import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
+import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
 import s from "./range.module.css";
 
 /** a media query as state (null on the server) */
@@ -99,7 +99,7 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
         </button>
       </div>
       <div className={s.padRight}>
-        <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" data-busy={hud.reloading ? "" : undefined} disabled={!hud.reloading && hud.ammo >= hud.mag}>
+        <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" data-busy={hud.reloading ? "" : undefined} disabled={hud.infinite || (!hud.reloading && hud.ammo >= hud.mag)}>
           {/* a curved rifle magazine, a round showing at its lips */}
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path className={s.solid} d="M10.4 1.8c.5-.5 2.7-.5 3.2 0V4h-3.2z" />
@@ -150,7 +150,7 @@ function Game({ touch }: { touch: boolean }) {
   const eng = useRef<RangeEngine | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [load, setLoad] = useState(0);
-  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false });
+  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, infinite: false });
   const [hits, setHits] = useState<Hit[]>([]);
   const [count, setCount] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -162,6 +162,8 @@ function Game({ touch }: { touch: boolean }) {
   const optic: OpticId = "iron";
   const [secs, setSecs] = useState<RoundSecs>(60);
   const [mode, setMode] = useState<ModeId>("medium");
+  const [ammoMode, setAmmoMode] = useState<AmmoId>("limited");
+  const [sheet, setSheet] = useState(false); // the settings menu on a phone
   const [marker, setMarker] = useState<{ id: number; head: boolean } | null>(null);
   useEffect(() => {
     const e = createRange(cv.current!, hudRef.current!, {
@@ -192,7 +194,7 @@ function Game({ touch }: { touch: boolean }) {
   useEffect(() => { if (portrait) eng.current?.pause(); }, [portrait]);
 
   // the armory's choices go to the engine as they change
-  useEffect(() => { eng.current?.configure({ weapon, optic, secs, mode }); }, [weapon, optic, secs, mode]);
+  useEffect(() => { eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode }); }, [weapon, optic, secs, mode, ammoMode]);
   // on a phone: how fast a thumb turns the view, kept between visits
   const [sens, setSens] = useState(readSens);
   useEffect(() => {
@@ -212,7 +214,42 @@ function Game({ touch }: { touch: boolean }) {
   };
   const w = weaponById(weapon);
   const md = modeById(mode);
-  const setupLine = `${w.name} · ${md.label} · ${secs ? secs + "s" : "free play"}`;
+  const clearRound = secs < 0, infinite = ammoMode === "infinite" || clearRound;
+  const setupLine = `${w.name} · ${md.label} · ${secs > 0 ? secs + "s" : clearRound ? "clear" : "free play"}${infinite && !clearRound ? " · ∞" : ""}`;
+  // the settings: inline in the armory on a desktop, in the gear menu on a phone
+  const rows = (
+    <>
+      <div className={s.opt}>
+        <span>Difficulty</span>
+        <div>{MODES.map((m) => <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.label}</button>)}</div>
+        <p>{md.note}</p>
+      </div>
+      <div className={s.opt}>
+        <span>Round</span>
+        <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r > 0 ? r + "s" : r === 0 ? "Free" : "Clear"}</button>)}</div>
+        {secs === 0 && <p>No timer · the score is not kept</p>}
+        {clearRound && <p>Every plate stands until you hit it · against the clock</p>}
+      </div>
+      <div className={s.opt}>
+        <span>Ammo</span>
+        <div>
+          <button type="button" aria-pressed={!infinite} disabled={clearRound} onClick={() => setAmmoMode("limited")}>Limited</button>
+          <button type="button" aria-pressed={infinite} disabled={clearRound} onClick={() => setAmmoMode("infinite")}>Infinite</button>
+        </div>
+        <p>{clearRound ? "A clear round has no magazine to change" : infinite ? "No reloads" : "A magazine, then a reload"}</p>
+      </div>
+      <div className={s.opt}>
+        <span>Target photo</span>
+        <div>
+          <button type="button" onClick={() => fileRef.current?.click()}>{face ? "Change" : "Upload"}</button>
+          {face && <button type="button" onClick={() => pickFace(null)}>Remove</button>}
+        </div>
+        <p className={s.faceNote}>Own photo or one you have consent for. It stays in your browser.</p>
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickFace(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+      </div>
+      {sensRow}
+    </>
+  );
   const inRound = phase === "countdown" || phase === "live" || phase === "paused";
   const start = () => { if (touch) landscape(); setResult(null); eng.current?.start(); };
   const resume = () => { if (touch) landscape(); eng.current?.resume(); };
@@ -229,15 +266,20 @@ function Game({ touch }: { touch: boolean }) {
 
         <div className={s.topBar}>
           <span>Range · {setupLine}</span>
-          <b className={s.time}>{secs ? clock(hud.time) : "Free"}</b>
+          <b className={s.time}>{secs !== 0 ? clock(hud.time) : "Free"}</b>
           <span className={s.score}>
             <b>{hud.score.toLocaleString("en-US")}</b>
             <i data-on={hud.mult > 1 ? "" : undefined}>×{hud.mult} · streak {hud.streak}</i>
           </span>
         </div>
-        <div className={s.ammo} data-low={hud.ammo <= 5 ? "" : undefined}>
-          <b>{hud.reloading ? "··" : pad(hud.ammo)}</b><span>/ {hud.mag}</span>
-          <i>{hud.reloading ? "Reloading" : hud.ammo === 0 ? (touch ? "Reload" : "Press R") : w.caliber}</i>
+        <dl className={s.tally} aria-label="Plates">
+          <div><dt>Hit</dt><dd>{hud.hits}</dd></div>
+          <div data-head=""><dt>Head</dt><dd>{hud.heads}</dd></div>
+          {clearRound && <div><dt>Left</dt><dd>{hud.left}</dd></div>}
+        </dl>
+        <div className={s.ammo} data-low={!hud.infinite && hud.ammo <= 5 ? "" : undefined}>
+          <b>{hud.infinite ? "∞" : hud.reloading ? "··" : pad(hud.ammo)}</b>{!hud.infinite && <span>/ {hud.mag}</span>}
+          <i>{hud.infinite ? w.caliber : hud.reloading ? "Reloading" : hud.ammo === 0 ? (touch ? "Reload" : "Press R") : w.caliber}</i>
         </div>
         <div className={s.pops}>
           {hits.map((h) => (
@@ -287,32 +329,21 @@ function Game({ touch }: { touch: boolean }) {
               <div><dt>Aim speed</dt><dd>{Math.round(200 * w.handling)} ms<i> · {w.handling < 0.9 ? "fast" : w.handling > 1.2 ? "slow" : "standard"}</i></dd></div>
             </dl>
 
-            <div className={s.opt}>
-              <span>Difficulty</span>
-              <div>{MODES.map((m) => <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.label}</button>)}</div>
-              <p>{md.note}</p>
+            {touch ? null : rows}
+            {secs !== 0 && <p className={s.best}>{clearRound ? "Best time" : "Best"} · {setupLine} <b>{clearRound ? (best ? clock(best) : "—") : best.toLocaleString("en-US")}</b></p>}
+            <div className={s.go}>
+              {touch && (
+                <button type="button" className={s.gear} aria-label="Settings" aria-expanded={sheet} onClick={() => setSheet(true)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" />
+                    <path d="M10.3 2.5h3.4l.5 2.4c.5.2 1 .4 1.4.8l2.3-.8 1.7 3-1.8 1.6c.1.5.1 1.1 0 1.6l1.8 1.6-1.7 3-2.3-.8c-.4.3-.9.6-1.4.8l-.5 2.4h-3.4l-.5-2.4c-.5-.2-1-.4-1.4-.8l-2.3.8-1.7-3 1.8-1.6a5 5 0 0 1 0-1.6L4.4 8.9l1.7-3 2.3.8c.4-.4.9-.6 1.4-.8z" />
+                  </svg>
+                </button>
+              )}
+              <button type="button" className={s.start} disabled={phase !== "armory"} onClick={start}>
+                {phase === "loading" ? `Loading ${Math.round(load * 100)}%` : <>Start <span>→</span></>}
+              </button>
             </div>
-            <div className={s.opt}>
-              <span>Round</span>
-              <div>{ROUNDS.map((r) => <button key={r} type="button" aria-pressed={secs === r} onClick={() => setSecs(r)}>{r ? r + "s" : "Free"}</button>)}</div>
-              {secs === 0 && <p>No timer · the score is not kept</p>}
-            </div>
-
-            <div className={s.opt}>
-              <span>Target photo</span>
-              <div>
-                <button type="button" onClick={() => fileRef.current?.click()}>{face ? "Change" : "Upload"}</button>
-                {face && <button type="button" onClick={() => pickFace(null)}>Remove</button>}
-              </div>
-              <p className={s.faceNote}>Own photo or one you have consent for. It stays in your browser.</p>
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pickFace(e.target.files?.[0] ?? null); e.target.value = ""; }} />
-            </div>
-
-            {sensRow}
-            {secs > 0 && <p className={s.best}>Best · {setupLine} <b>{best.toLocaleString("en-US")}</b></p>}
-            <button type="button" className={s.start} disabled={phase !== "armory"} onClick={start}>
-              {phase === "loading" ? `Loading ${Math.round(load * 100)}%` : <>Start <span>→</span></>}
-            </button>
             {error && <p className={s.error}>{error}</p>}
           </section>
 
@@ -342,11 +373,26 @@ function Game({ touch }: { touch: boolean }) {
         </div>
       )}
 
+      {/* ───── settings (phone) ───── */}
+      {touch && sheet && phase === "armory" && (
+        <div className={s.sheet} role="dialog" aria-label="Settings" onClick={(e) => { if (e.target === e.currentTarget) setSheet(false); }}>
+          <div className={s.sheetBox}>
+            <header>
+              <b>Settings</b>
+              <button type="button" aria-label="Close" onClick={() => setSheet(false)}>
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg>
+              </button>
+            </header>
+            <div className={s.sheetRows}>{rows}</div>
+          </div>
+        </div>
+      )}
+
       {/* ───── paused ───── */}
       {phase === "paused" && (
         <div className={s.modal}>
           <p className={s.kicker}>Paused</p>
-          <h2 className={s.title}>{secs ? clock(hud.time) + " left" : "Free play"}</h2>
+          <h2 className={s.title}>{secs > 0 ? clock(hud.time) + " left" : clearRound ? clock(hud.time) + " · " + hud.left + " left" : "Free play"}</h2>
           {sensRow && <div className={s.pauseSens}>{sensRow}</div>}
           <div className={s.actions}>
             <button type="button" className={s.start} onClick={resume}>Resume <span>→</span></button>
@@ -360,13 +406,14 @@ function Game({ touch }: { touch: boolean }) {
       {phase === "over" && result && (
         <div className={s.modal}>
           <p className={s.kicker}>Round over · {setupLine}</p>
-          <h2 className={s.title}>{result.score.toLocaleString("en-US")}{result.isBest && <em>New best</em>}</h2>
+          <h2 className={s.title}>{result.clear ? clock(result.time) : result.score.toLocaleString("en-US")}{result.isBest && <em>New best</em>}</h2>
           <dl className={s.stats}>
-            <div><dt>Accuracy</dt><dd>{pct(result.accuracy)}<i>{result.hits} / {result.shots}</i></dd></div>
-            <div><dt>Head</dt><dd>{pct(result.headRate)}<i>{result.heads} plates</i></dd></div>
-            <div><dt>Best streak</dt><dd>{result.bestStreak}</dd></div>
-            <div><dt>Longest hit</dt><dd>{result.longest} m</dd></div>
-            <div><dt>Best</dt><dd>{result.best.toLocaleString("en-US")}</dd></div>
+            <div><dt>Plates hit</dt><dd>{result.hits}<i>of {result.shown} that stood up</i></dd></div>
+            <div><dt>Headshots</dt><dd>{result.heads}<i>{pct(result.headRate)} of the hits</i></dd></div>
+            <div><dt>Accuracy</dt><dd>{pct(result.accuracy)}<i>{result.hits} hits · {result.shots} shots</i></dd></div>
+            {!result.clear && <div><dt>Best streak</dt><dd>{result.bestStreak}</dd></div>}
+            {!result.clear && <div><dt>Longest hit</dt><dd>{result.longest} m</dd></div>}
+            <div><dt>{result.clear ? "Best time" : "Best"}</dt><dd>{result.clear ? (result.best ? clock(result.best) : "—") : result.best.toLocaleString("en-US")}</dd></div>
           </dl>
           <div className={s.actions}>
             <button type="button" className={s.start} onClick={start}>Retry <span>→</span></button>

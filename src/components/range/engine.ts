@@ -5,14 +5,23 @@ import { createTargets, type Target, type Zone } from "./targets";
 import { loadCloud, gunPoints, solidRifle, landmarks as findLandmarks, magPoints, type Landmarks } from "./gun";
 import { buildOptic, glass, lens, type Hardware, type OpticModel } from "./optics";
 import { createAudio } from "./audio";
-import { SOUNDS, modeById, opticById, weaponById, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
+import { SOUNDS, modeById, opticById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
 
 export type Phase = "loading" | "armory" | "countdown" | "live" | "paused" | "over";
-export type Hud = { ammo: number; mag: number; score: number; streak: number; mult: number; time: number; reloading: boolean; aim: boolean };
+export type Hud = {
+  ammo: number; mag: number; score: number; streak: number; mult: number; reloading: boolean; aim: boolean;
+  /** seconds left in a timed round; the stopwatch in a clear round */
+  time: number;
+  /** plates hit, of them the head plates, plates stood up so far, and plates still standing */
+  hits: number; heads: number; shown: number; left: number;
+  infinite: boolean;
+};
 export type Hit = { id: number; points: number; head: boolean; dist: number; mult: number };
 export type Result = {
   score: number; shots: number; hits: number; heads: number; accuracy: number; headRate: number;
   bestStreak: number; longest: number; shown: number; best: number; isBest: boolean;
+  /** a clear round: how long it took (s); `best` is then the best time */
+  clear: boolean; time: number;
 };
 export type Events = {
   phase: (p: Phase) => void;
@@ -25,7 +34,7 @@ export type Events = {
   muted: (m: boolean) => void;
   error: (msg: string | null) => void;
 };
-export type Setup ={ weapon: WeaponId; optic: OpticId; secs: RoundSecs; mode: ModeId };
+export type Setup = { weapon: WeaponId; optic: OpticId; secs: RoundSecs; mode: ModeId; ammo: AmmoId };
 
 const HIP_FOV = 60;
 const VM_FOV = 50;
@@ -38,7 +47,11 @@ const POINTS_PHONE = 15000;
 const TOUCH_SENS = 0.0045;
 const D2R = THREE.MathUtils.DEG2RAD;
 const mult = (streak: number) => (streak >= 10 ? 4 : streak >= 6 ? 3 : streak >= 3 ? 2 : 1);
-const bestKey = (s: Setup) => `range:best:${s.weapon}:${s.secs}:${s.mode}`;
+const isClear = (s: Setup) => s.secs < 0;
+/** a clear round never reloads */
+const isInfinite = (s: Setup) => s.ammo === "infinite" || isClear(s);
+// the best score (timed rounds) or the best time (clear); infinite ammo keeps its own
+const bestKey = (s: Setup) => `range:${isClear(s) ? "time" : "best"}:${s.weapon}:${isClear(s) ? "" : s.secs + ":"}${s.mode}${isInfinite(s) && !isClear(s) ? ":inf" : ""}`;
 const readBest = (s: Setup) => {
   try {
     // bests from before the modes count as medium
@@ -138,7 +151,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
 
   // ───── state ─────
   let phase: Phase = "loading";
-  let setup: Setup = { weapon: "ak74", optic: "iron", secs: 60, mode: "medium" };
+  let setup: Setup = { weapon: "ak74", optic: "iron", secs: 60, mode: "medium", ammo: "limited" };
   let weapon = weaponById(setup.weapon);
   let now = 0;
   let w = 1, h = 1;
@@ -170,9 +183,15 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   let score = 0, streak = 0;
   const stats = { shots: 0, hits: 0, heads: 0, bestStreak: 0, longest: 0, shown: 0 };
   let hitId = 0;
+  let endAt = -1; // a clear round: when the result comes up, once the last plate is down
 
   const setPhase = (p: Phase) => { phase = p; ev.phase(p); };
-  const hud = () => ev.hud({ ammo, mag: weapon.mag, score, streak, mult: mult(streak), time: timeLeft, reloading, aim: aimOn });
+  const hud = () => ev.hud({
+    ammo, mag: weapon.mag, score, streak, mult: mult(streak), reloading, aim: aimOn,
+    time: isClear(setup) ? played : timeLeft,
+    hits: stats.hits, heads: stats.heads, shown: stats.shown, left: targets.up(),
+    infinite: isInfinite(setup),
+  });
   const optic = () => opticById(setup.optic);
 
   // ───── the rifle ─────
@@ -377,7 +396,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   }
 
   function shoot() {
-    ammo--; burst++; stats.shots++;
+    if (!isInfinite(setup)) ammo--;
+    burst++; stats.shots++;
     lastShot = now; kick = 1;
     gun!.u.uFlash.value = 1;
     flash.visible = true;
@@ -413,7 +433,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     recoil.y += ((Math.random() - 0.5) * 2 * weapon.recoil.side + weapon.recoil.drift * Math.min(burst, 12) / 6) * k;
 
     hud();
-    if (ammo === 0) setTimeout(() => { if (phase === "live" || phase === "countdown") reload(); }, 220);
+    if (ammo === 0 && !isInfinite(setup)) setTimeout(() => { if (phase === "live" || phase === "countdown") reload(); }, 220);
   }
 
   function register(t: Target, zone: Zone, at: THREE.Vector3) {
@@ -430,6 +450,9 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     targets.shatter(t, zone, at, dir, now);
     audio.ping(head, t.dist);
     ev.hit({ id: ++hitId, points: pts, head, dist: Math.round(t.dist), mult: m });
+    // a clear round ends a moment after the last plate goes (the clock stops now)
+    if (isClear(setup) && targets.up() === 0 && endAt < 0) { endAt = now + 0.8; firing = false; }
+    hud();
   }
 
   // ───── the reload ─────
@@ -441,7 +464,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
 
   function reload() {
     // a full magazine (and one up the spout, or not) is not worth changing
-    if (reloading || ammo >= weapon.mag || !gun) return;
+    if (reloading || ammo >= weapon.mag || !gun || isInfinite(setup)) return;
     reloading = true; reloadT = 0; firing = false; aimOn = false;
     reloadEmpty = ammo === 0;
     roundsOut = ammo >= 2 ? 1 : 0;
@@ -548,18 +571,32 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   }
 
   // ───── the round ─────
-  function spawn(dt: number) {
+  /** a clear round: every plate within reach stands at once and stays until hit */
+  function raiseAll() {
     const mode = modeById(setup.mode);
-    const progress = setup.secs ? 1 - timeLeft / setup.secs : Math.min(1, played / 90);
+    for (const t of targets.free()) {
+      if (-t.z > mode.reach + 2) continue;
+      const moving = t.dist >= 12 && Math.random() < mode.moving;
+      targets.raise(t, Infinity, moving ? 1.1 + Math.random() * 1.2 : 0);
+      stats.shown++;
+    }
+    audio.rise(30);
+  }
+
+  function spawn(dt: number) {
+    if (isClear(setup)) return;
+    const mode = modeById(setup.mode);
+    const progress = setup.secs > 0 ? 1 - timeLeft / setup.secs : Math.min(1, played / 90);
     const want = mode.crowd[0] + Math.round(progress * (mode.crowd[1] - mode.crowd[0]));
     spawnIn -= dt;
     if (targets.up() >= want || spawnIn > 0) return;
     // only the lanes within this difficulty's reach (by depth, so the wide ones at the edge count too)
     const free = targets.free().filter((t) => -t.z <= mode.reach + 2);
     if (!free.length) return;
-    // a mix of near, middle and far steel
-    const r = Math.random();
-    const band = free.filter((t) => (r < 0.36 ? t.dist < 20 : r < 0.7 ? t.dist >= 20 && t.dist < 45 : t.dist >= 45));
+    // a mix of near, middle and far steel: thirds of this difficulty's reach, weighted so that the far third is the rarest on easy and medium
+    const r = Math.random(), [pn, pm] = mode.mix, third = (mode.reach + 2) / 3;
+    const zone = r < pn ? 0 : r < pn + pm ? 1 : 2;
+    const band = free.filter((t) => Math.min(2, Math.floor(-t.z / third)) === zone);
     const pool = band.length ? band : free;
     const t = pool[Math.floor(Math.random() * pool.length)];
     const hold = (2 + (t.dist / 75) * 2.4) * (1 - 0.22 * progress) * (0.85 + Math.random() * 0.3) * mode.hold;
@@ -585,7 +622,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     resetRifle();
     view.yaw = 0; view.pitch = 0; recoil.p = recoil.y = 0;
     turn.identity(); spin.x = spin.y = 0; idleT = 99; // back in the armory the rifle sits as built
-    timeLeft = setup.secs; played = 0; countLeft = 3; lastCount = 4; spawnIn = 0.4;
+    timeLeft = Math.max(0, setup.secs); played = 0; endAt = -1; countLeft = 3; lastCount = 4; spawnIn = 0.4;
     targets.reset();
     gsap.to(stance, { v: 1, duration: 0.9, ease: "power3.inOut" });
     setPhase("countdown");
@@ -597,9 +634,11 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     resetRifle();
     targets.drop();
     audio.end();
-    const prev = readBest(setup);
-    const isBest = score > prev;
-    if (isBest) { try { localStorage.setItem(bestKey(setup), String(score)); } catch { /* private mode: the best is not kept */ } }
+    const clear = isClear(setup), prev = readBest(setup);
+    const took = Math.round(played * 100) / 100;
+    const isBest = clear ? stats.hits > 0 && targets.up() === 0 && (prev === 0 || took < prev) : score > prev;
+    const saved = clear ? took : score;
+    if (isBest) { try { localStorage.setItem(bestKey(setup), String(saved)); } catch { /* private mode: the best is not kept */ } }
     setPhase("over");
     ev.result({
       score,
@@ -611,10 +650,11 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       bestStreak: stats.bestStreak,
       longest: Math.round(stats.longest),
       shown: stats.shown,
-      best: Math.max(prev, score),
-      isBest: isBest && score > 0,
+      best: clear ? (isBest ? took : prev) : Math.max(prev, score),
+      isBest: isBest && (clear || score > 0),
+      clear, time: took,
     });
-    ev.best(Math.max(prev, score));
+    ev.best(clear ? (isBest ? took : prev) : Math.max(prev, score));
     hud();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
   }
@@ -798,14 +838,15 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       countLeft -= dt;
       const c = Math.ceil(countLeft);
       if (c !== lastCount && c > 0) { lastCount = c; ev.count(c); audio.beep(false); }
-      if (countLeft <= 0) { ev.count(0); audio.beep(true); setPhase("live"); setTimeout(() => ev.count(null), 650); }
+      if (countLeft <= 0) { ev.count(0); audio.beep(true); setPhase("live"); if (isClear(setup)) raiseAll(); setTimeout(() => ev.count(null), 650); }
     } else if (phase === "live") {
-      played += dt;
-      if (setup.secs) timeLeft = Math.max(0, timeLeft - dt);
+      if (endAt < 0) played += dt;
+      if (setup.secs > 0) timeLeft = Math.max(0, timeLeft - dt);
       spawn(dt);
       timeEmit -= dt;
       if (timeEmit <= 0) { timeEmit = 0.1; hud(); }
-      if (setup.secs && timeLeft <= 0) over();
+      if (setup.secs > 0 && timeLeft <= 0) over();
+      else if (endAt >= 0 && now >= endAt) over();
     }
 
     if (running) {
