@@ -251,7 +251,7 @@
    everything fits a landscape screen with the browser's bars showing (≈320 px tall) */
 .root[data-touch] .armory {
   padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  grid-template-columns: minmax(170px, 230px) 1fr minmax(240px, 300px);
+  grid-template-columns: minmax(170px, 230px) 1fr;
   grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px 14px;
 }
 .root[data-touch] .bar { padding-bottom: 8px; font-size: 10px; }
@@ -275,10 +275,19 @@
 .root[data-touch] .sens input { height: 28px; }
 .root[data-touch] .best { font-size: 9px; }
 .root[data-touch] .best b { font-size: 16px; }
-.root[data-touch] .go .start { padding: 0 18px; height: 38px; font-size: 16px; }
+/* only the two buttons stay on screen, bottom right: settings and start; the rifle has the rest */
+.root[data-touch] .side {
+  position: absolute; grid-column: auto; right: max(16px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom));
+  min-height: 0; overflow: visible; display: block;
+}
+.root[data-touch] .go { gap: 10px; }
+.root[data-touch] .gear { width: 46px; background: rgb(14 14 12 / 0.6); }
+.root[data-touch] .go .start { padding: 0 24px; height: 46px; min-width: 140px; font-size: 17px; }
+.sheetRows .spec { grid-template-columns: repeat(3, 1fr); margin-top: 2px; }
+.sheetRows .best { font-size: 9px; }
 .root[data-touch] .foot { padding-top: 6px; }
 .root[data-touch] .keys { display: none; }
-.root[data-touch] .credit { width: 100%; font-size: 9px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.root[data-touch] .credit { width: calc(100% - 220px); font-size: 9px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* the pause and the result on a short, wide screen */
 @media (max-height: 560px) {
@@ -315,8 +324,7 @@
 .sheetBox header b { font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--signal); }
 .sheetBox header button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; background: none; border: 0; color: var(--fg); cursor: pointer; }
 .sheetRows { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 14px; padding: 14px 16px 16px; }
-.sheetRows .opt { grid-template-columns: 110px 1fr; }
-.sheetRows .sens { grid-template-columns: 110px 1fr; }
+.root[data-touch] .sheetRows .opt, .root[data-touch] .sheetRows .sens { grid-template-columns: 110px 1fr; }
 
 /* the armory's setup on a desktop: a label and its buttons on one line, so the column fits a short window */
 .root:not([data-touch]) .side { gap: 16px; }

@@ -340,6 +340,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     // the sway calms while it is being looked at
     still += ((dragging || idleT < 5 ? 0.2 : 1) - still) * (1 - Math.exp(-dt * 2));
     Pa.copy(POSE.armory.p);
+    if (touch) Pa.set(0.22, -0.02, -1.0); // a phone: the rifle fills the room the menu leaves
     Ra.set(POSE.armory.r.x + Math.sin(now * 0.4) * 0.05 * still, POSE.armory.r.y + Math.sin(now * 0.25) * 0.35 * still, Math.sin(now * 0.3) * 0.04 * still);
 
     // in hand: hip ↔ aimed along an arc (it dips and cants on the way, then settles), plus

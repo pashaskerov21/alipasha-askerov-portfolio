@@ -250,6 +250,17 @@ function Game({ touch }: { touch: boolean }) {
       {sensRow}
     </>
   );
+  const specList = (
+    <dl className={s.spec}>
+      <div><dt>Calibre</dt><dd>{w.caliber}</dd></div>
+      <div><dt>Rate of fire</dt><dd>{w.rpm} rpm</dd></div>
+      <div><dt>Magazine</dt><dd>{w.mag} rounds</dd></div>
+      <div><dt>Reload</dt><dd>{w.reload.toFixed(1)} s<i> · {w.reloadEmpty.toFixed(2).replace(/0$/, "")} s empty</i></dd></div>
+      <div><dt>Recoil</dt><dd>{recoilLabel(w)}<i> · {w.recoil.side < 0.0022 ? "steady" : w.recoil.side > 0.0033 ? "wanders" : "some drift"}</i></dd></div>
+      <div><dt>Aim speed</dt><dd>{Math.round(200 * w.handling)} ms<i> · {w.handling < 0.9 ? "fast" : w.handling > 1.2 ? "slow" : "standard"}</i></dd></div>
+    </dl>
+  );
+  const bestRow = secs !== 0 && <p className={s.best}>{clearRound ? "Best time" : "Best"} · {setupLine} <b>{clearRound ? (best ? clock(best) : "—") : best.toLocaleString("en-US")}</b></p>;
   const inRound = phase === "countdown" || phase === "live" || phase === "paused";
   const start = () => { if (touch) landscape(); setResult(null); eng.current?.start(); };
   const resume = () => { if (touch) landscape(); eng.current?.resume(); };
@@ -320,17 +331,10 @@ function Game({ touch }: { touch: boolean }) {
           </section>
 
           <section className={s.side}>
-            <dl className={s.spec}>
-              <div><dt>Calibre</dt><dd>{w.caliber}</dd></div>
-              <div><dt>Rate of fire</dt><dd>{w.rpm} rpm</dd></div>
-              <div><dt>Magazine</dt><dd>{w.mag} rounds</dd></div>
-              <div><dt>Reload</dt><dd>{w.reload.toFixed(1)} s<i> · {w.reloadEmpty.toFixed(2).replace(/0$/, "")} s empty</i></dd></div>
-              <div><dt>Recoil</dt><dd>{recoilLabel(w)}<i> · {w.recoil.side < 0.0022 ? "steady" : w.recoil.side > 0.0033 ? "wanders" : "some drift"}</i></dd></div>
-              <div><dt>Aim speed</dt><dd>{Math.round(200 * w.handling)} ms<i> · {w.handling < 0.9 ? "fast" : w.handling > 1.2 ? "slow" : "standard"}</i></dd></div>
-            </dl>
+            {!touch && specList}
 
             {touch ? null : rows}
-            {secs !== 0 && <p className={s.best}>{clearRound ? "Best time" : "Best"} · {setupLine} <b>{clearRound ? (best ? clock(best) : "—") : best.toLocaleString("en-US")}</b></p>}
+            {!touch && bestRow}
             <div className={s.go}>
               {touch && (
                 <button type="button" className={s.gear} aria-label="Settings" aria-expanded={sheet} onClick={() => setSheet(true)}>
@@ -374,7 +378,7 @@ function Game({ touch }: { touch: boolean }) {
       )}
 
       {/* ───── settings (phone) ───── */}
-      {touch && sheet && phase === "armory" && (
+      {touch && sheet && (phase === "armory" || phase === "loading") && (
         <div className={s.sheet} role="dialog" aria-label="Settings" onClick={(e) => { if (e.target === e.currentTarget) setSheet(false); }}>
           <div className={s.sheetBox}>
             <header>
@@ -383,7 +387,7 @@ function Game({ touch }: { touch: boolean }) {
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg>
               </button>
             </header>
-            <div className={s.sheetRows}>{rows}</div>
+            <div className={s.sheetRows}>{rows}{specList}{bestRow}</div>
           </div>
         </div>
       )}
