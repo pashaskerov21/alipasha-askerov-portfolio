@@ -120,6 +120,7 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
           </svg>
         </button>
       </div>
+      {/* right thumb, from the bottom: fire, the sight (small) above it, the reload above that; the crouch beside the sight */}
       <div className={s.padRight}>
         <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" data-busy={hud.reloading ? "" : undefined} disabled={hud.infinite || (!hud.reloading && hud.ammo >= hud.mag)}>
           {/* a curved rifle magazine, a round showing at its lips */}
@@ -136,22 +137,34 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
             <circle className={s.solid} cx="12" cy="12" r="1.6" />
           </svg>
         </button>
-      </div>
-      {hud.battle && (
-        <div className={s.padMove}>
-          <button type="button" data-act="crouch" className={s.padCrouch} aria-pressed={hud.crouch} aria-label="Crouch">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /><path d="M5 4h14" /></svg>
-          </button>
-          <div data-act="stick" className={s.stick} role="presentation"><i ref={(el) => { knob.current = el; }} /></div>
-        </div>
-      )}
-      <button type="button" data-act="fire" className={s.padFire} aria-pressed={fire} aria-label="Fire">
+        <button type="button" data-act="fire" className={`${s.padFire}`} aria-pressed={fire} aria-label="Fire">
         {/* a round: the bullet, the case, the rim */}
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path className={s.solid} d="M12 1.5c-2.1 1.7-3.2 4.2-3.2 7.2v1.1h6.4V8.7c0-3-1.1-5.5-3.2-7.2z" />
           <path className={s.solid} d="M8.8 11.2h6.4v8.6H8.8z" /><path className={s.solid} d="M8 20.8h8v1.7H8z" />
         </svg>
       </button>
+      </div>
+      {hud.battle && (
+        <button type="button" data-act="crouch" className={s.padCrouch} aria-pressed={hud.crouch} aria-label="Crouch">
+          {/* a figure squatting: head, bent back, knee, shin and foot */}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle className={s.solid} cx="14" cy="4.6" r="2.2" />
+            <path d="M12.6 8.4l-3.6 4.2 5.2 1.4 1.4 5M9 12.6l-3.2 1.6M12.6 8.4l4.2 2.4M14.2 19h3.4" />
+          </svg>
+        </button>
+      )}
+      {/* left thumb: the fire button over the stick */}
+      <div className={s.padLeft}>
+        <button type="button" data-act="fire" className={`${s.padFire}`} aria-pressed={fire} aria-label="Fire">
+        {/* a round: the bullet, the case, the rim */}
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path className={s.solid} d="M12 1.5c-2.1 1.7-3.2 4.2-3.2 7.2v1.1h6.4V8.7c0-3-1.1-5.5-3.2-7.2z" />
+          <path className={s.solid} d="M8.8 11.2h6.4v8.6H8.8z" /><path className={s.solid} d="M8 20.8h8v1.7H8z" />
+        </svg>
+      </button>
+        {hud.battle && <div data-act="stick" className={s.stick} role="presentation"><i ref={(el) => { knob.current = el; }} /></div>}
+      </div>
     </div>
   );
 }
