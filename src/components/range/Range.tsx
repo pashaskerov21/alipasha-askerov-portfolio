@@ -398,8 +398,8 @@ function Game({ touch }: { touch: boolean }) {
           <div data-head=""><dt>Head</dt><dd>{hud.heads}</dd></div>
           <div><dt>Shots</dt><dd>{hud.shots}</dd></div>
           {clearRound && <div><dt>Left</dt><dd>{hud.left}</dd></div>}
-          {battle && <div data-head=""><dt>Foes</dt><dd>{hud.foes}</dd></div>}
-          {hud.mates >= 0 && <div><dt>Your side</dt><dd>{hud.mates + (hud.spec ? 0 : 1)}</dd></div>}
+          {/* (a team battle shows both sides in the bar across the top instead) */}
+          {battle && hud.mates < 0 && <div data-head=""><dt>Foes</dt><dd>{hud.foes}</dd></div>}
         </dl>
         {hud.mates >= 0 && (() => {
           const mine = hud.mates + (hud.spec ? 0 : 1);
@@ -411,7 +411,7 @@ function Game({ touch }: { touch: boolean }) {
             </div>
           );
         })()}
-        {hud.spec && <div className={s.spec}><b>You fell</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, mouse to look"} · {hud.mates} of yours left</span></div>}
+        {hud.spec && <div className={s.fallen}><b>You fell</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, mouse to look"} · {hud.mates} of yours left</span></div>}
         {battle && !hud.spec && (
           <>
             <div className={s.health} data-low={hud.hp <= maxHp * 0.3 ? "" : undefined}>

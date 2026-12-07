@@ -408,11 +408,11 @@
 .root[data-touch] .health { left: calc(max(18px, env(safe-area-inset-left)) + 124px); }
 
 /* a team battle, fallen: a banner at the foot of the view while you fly */
-.spec { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; padding: 12px 20px; border: 1px solid rgb(255 77 0 / 0.5); background: rgb(14 14 12 / 0.6); pointer-events: none; text-align: center; }
-.spec b { font: 600 22px/1 var(--font-display), sans-serif; letter-spacing: 0.04em; text-transform: uppercase; color: var(--signal); }
-.spec span { font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
-.root[data-touch] .spec { bottom: auto; top: 96px; padding: 8px 14px; }
-.root[data-touch] .spec b { font-size: 16px; }
+.fallen { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; padding: 12px 20px; border: 1px solid rgb(255 77 0 / 0.5); background: rgb(14 14 12 / 0.6); pointer-events: none; text-align: center; }
+.fallen b { font: 600 22px/1 var(--font-display), sans-serif; letter-spacing: 0.04em; text-transform: uppercase; color: var(--signal); }
+.fallen span { font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.root[data-touch] .fallen { bottom: auto; top: 96px; padding: 8px 14px; }
+.root[data-touch] .fallen b { font-size: 16px; }
 
 /* a team battle: how the two sides stand, a bar across the top */
 .sides { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: min(420px, 60vw); display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; pointer-events: none; }
