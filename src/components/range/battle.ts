@@ -19,8 +19,8 @@ export const ENEMY_HP = 10;
 export const DAMAGE = 10;
 /** what a foe's round takes off you */
 export const PLAYER_HIT = 5;
-/** a team battle: everyone, you too, has this much health and a round takes DAMAGE */
-export const WAR_HP = 10;
+/** a team battle: everyone, you too, has this much health; a round takes DAMAGE, a head shot twice that */
+export const WAR_HP = 100;
 /** health back for a foe dropped: a body shot, a head shot */
 export const HEAL_BODY = 4;
 export const HEAL_HEAD = 8;
@@ -41,7 +41,7 @@ const BLOCKERS = WALLS;
 export const COUNTS = [25, 50, 75] as const;
 export const ALIVES = [8, 12, 18] as const;
 /** team battle: each side's size (you one of yours) */
-export const WAR_SIZES = [10, 20, 30, 40, 50, 60, 70] as const;
+export const WAR_SIZES = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
 /**
  * How the foes fight. `hit` scales the chance that a round aimed at you lands, `rate` how soon they fire again,
  * `speed` how fast they run, `rush` the share that charge you down to a few metres.
@@ -90,6 +90,8 @@ export type Enemy = {
   team: number; tgt: Enemy | null; tp: boolean; reT: number;
   /** its way of moving for now (an index into the team battle's list) and the seconds left of it */
   mv: number; mvT: number;
+  /** the team battle: until this moment of the round it has heard you and knows where you are */
+  heard: number;
 };
 
 const POOL = 24; // the most that can stand at once (more than the largest of ALIVES)
@@ -210,7 +212,8 @@ export function createKit(scene: THREE.Scene) {
     return m;
   };
 
-  function makeSoldier(team = 1): Enemy {
+  /** `detached`: left out of the scene, for a caller that draws the soldiers itself (the team battle, instanced) */
+  function makeSoldier(team = 1, detached = false): Enemy {
     const set = sets[team === 0 ? 0 : 1];
     const root = new THREE.Group();
     root.visible = false;
@@ -230,9 +233,9 @@ export function createKit(scene: THREE.Scene) {
     flash.position.copy(MUZZLE).add(new THREE.Vector3(0, 0, 0.06));
     flash.visible = false;
     root.add(flash);
-    scene.add(root);
+    if (!detached) scene.add(root);
     const hits = [head, torso, legMeshL, legMeshR];
-    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0, mag: FOE_MAG, reload: 0, team, tgt: null, tp: false, reT: 0, mv: 8, mvT: 0 };
+    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0, mag: FOE_MAG, reload: 0, team, tgt: null, tp: false, reT: 0, mv: 8, mvT: 0, heard: 0 };
     head.userData = { enemy: e, zone: "head" };
     for (const m of hits) if (m !== head) m.userData = { enemy: e, zone: "body" };
     return e;
@@ -242,7 +245,7 @@ export function createKit(scene: THREE.Scene) {
     for (const s of sets) { [s.leg, s.torso, s.head, s.aim, ...Object.values(s.edges)].forEach((g) => g.dispose()); }
     [fillMat, edgeMat, redMat, bodyMat, bodyEdge, flashMat, flashTex].forEach((d) => d.dispose());
   };
-  return { fillMat, edgeMat, redMat, flashMat, edgesOf, makeSoldier, dispose };
+  return { fillMat, edgeMat, redMat, flashMat, bodyMat, bodyEdge, sets, edgesOf, makeSoldier, dispose };
 }
 
 export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, burstSeg: number) {
@@ -524,5 +527,7 @@ export type Fight = {
   left(): number; onField(): number; kills(): number; total(): number;
   /** your side still standing (not counting you): on the field and yet to come, and the side's size */
   mates(): number; matesOf(): number;
+  /** you fired from here: whoever is near enough hears it */
+  alert?(eye: THREE.Vector3): void;
   dispose(): void;
 };

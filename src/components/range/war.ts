@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { createKit, DAMAGE, ENEMY_HP, type BattleSetup, type Burst, type Enemy, type Fight, type Hooks } from "./battle";
+import { createKit, DAMAGE, WAR_HP, type BattleSetup, type Burst, type Enemy, type Fight, type Hooks } from "./battle";
 
 /**
  * Team battle, in the open: your side (bone, you one of them) against theirs (red). Nobody takes cover. Every soldier
- * picks the nearest soldier of the other side, runs until it is in range, sways, and fires in bursts; a round that lands
- * takes DAMAGE off a soldier's 10 health, so one drops it. Their side also sees you, but they weigh you as farther than you
- * are, so only the nearest few pick you out of the crowd. `total` is each side's size, you one of yours.
+ * picks the nearest soldier of the other side, runs until it is in range, sways, and fires in bursts. Everyone is alike:
+ * WAR_HP of health, DAMAGE a round (twice that to the head), one aim. `mine` is your side's size (you one of it),
+ * `total` theirs.
  */
 
 const TRACER_SPEED = 230, TRACER_TAIL = 7;
@@ -15,26 +15,103 @@ export const ARENA_X = 40;
 /** where you stand at the start (z), level with your side's front rank */
 export const WAR_START_Z = -8;
 const KEEP_OFF_YOU = 1.6; // no soldier of either side stands closer than this to you (m)
-const FOE_HP = 20; // their soldiers take two rounds to drop (yours one): you alone cannot empty their side in seconds
-const FOE_EDGE = 1.5; // their hit chance against yours: 1 is equal; raise it if they still lose, lower it if you start to lose
+const HIT = 6; // scales every soldier's chance to hit, both sides alike: higher makes a shorter battle
+const HEADS = 0.15; // the share of landed rounds that find the head
+const HEAR = 45; // they hear your rifle this far off (m)
+const LAST = 5; // with this few left on a side, everyone sees all round
+const CAPACITY = 100; // the largest side
 /** the ways a soldier moves, as [toward the target, across it (+ to its right)]; the sideways ones come up twice */
 const MOVES: [number, number][] = [[1, 0], [-0.8, 0], [0, -1], [0, 1], [0, -1], [0, 1], [0.7, -0.7], [0.7, 0.7], [-0.6, -0.7], [-0.6, 0.7], [0, 0]];
 const VIEW_COS = Math.cos(1.22); // half of a ~140° field of view
 const SENSE = 5; // closer than this (m), it notices you whichever way it faces
 const RATE = 1.1; // how soon everyone fires again: one rate for both sides
 const APART = 4.5; // soldiers keep this far from each other (m)
-const REACH = 90; // fires at targets no farther than this (m)
+const REACH = 200; // fires at targets no farther than this (m): the whole arena
 const MUZZLE = new THREE.Vector3(0.06, 1.2, 1.0);
 
-type Shot = { at: number; hit: boolean; you: boolean; from: THREE.Vector3; dir: THREE.Vector3; tgt: Enemy | null };
+type Shot = { at: number; hit: boolean; dmg: number; you: boolean; from: THREE.Vector3; dir: THREE.Vector3; tgt: Enemy | null };
+
+const PIECES = ["leg", "torso", "head", "aim"] as const;
+
+/** The outlines of an instanced piece: lines cannot be an InstancedMesh, so their shader reads the same matrices. */
+function outlineMaterial(color: THREE.Color, opacity: number) {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { color: { value: color }, opacity: { value: opacity } }]),
+    vertexShader: `
+      attribute mat4 im;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 mvPosition = modelViewMatrix * im * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      uniform float opacity;
+      #include <fog_pars_fragment>
+      void main() {
+        gl_FragColor = vec4(color, opacity);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+    transparent: true,
+    fog: true,
+  });
+}
+
+/**
+ * Draws a whole army in 16 calls: for each side and each kind of piece, one instanced mesh and one set of outlines.
+ * The soldiers themselves stay out of the scene; their pieces' matrices are copied here every frame (and the same
+ * pieces are what your rounds are tested against).
+ */
+function createCrowd(scene: THREE.Scene, kit: ReturnType<typeof createKit>) {
+  const edgeMat = outlineMaterial(kit.bodyEdge.color, kit.bodyEdge.opacity);
+  const sides = kit.sets.map((set) => PIECES.map((name) => {
+    const mesh = new THREE.InstancedMesh(set[name], kit.bodyMat, name === "leg" ? CAPACITY * 2 : CAPACITY);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const lineGeo = new THREE.InstancedBufferGeometry();
+    lineGeo.setAttribute("position", set.edges[name].getAttribute("position"));
+    lineGeo.setAttribute("im", mesh.instanceMatrix);
+    const lines = new THREE.LineSegments(lineGeo, edgeMat);
+    mesh.frustumCulled = lines.frustumCulled = false;
+    mesh.visible = lines.visible = false;
+    scene.add(mesh, lines);
+    return { mesh, lines, lineGeo, n: 0 };
+  }));
+  return {
+    draw(list: Enemy[]) {
+      for (const side of sides) for (const p of side) p.n = 0;
+      for (const e of list) {
+        if (!e.alive) continue;
+        const [leg, torso, head, aim] = sides[e.team];
+        // (a soldier's pieces: head, torso, left leg, right leg; the arms and rifle hang off their own group)
+        leg.mesh.setMatrixAt(leg.n++, e.hits[2].matrixWorld);
+        leg.mesh.setMatrixAt(leg.n++, e.hits[3].matrixWorld);
+        torso.mesh.setMatrixAt(torso.n++, e.torso.matrixWorld);
+        head.mesh.setMatrixAt(head.n++, e.head.matrixWorld);
+        aim.mesh.setMatrixAt(aim.n++, e.aimG.children[0].matrixWorld);
+      }
+      for (const side of sides) for (const p of side) {
+        p.mesh.count = p.lineGeo.instanceCount = p.n;
+        p.mesh.visible = p.lines.visible = p.n > 0;
+        p.mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    dispose() {
+      for (const side of sides) for (const p of side) { scene.remove(p.mesh, p.lines); p.mesh.dispose(); p.lineGeo.dispose(); }
+      edgeMat.dispose();
+    },
+  };
+}
 
 export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burstSeg: number): Fight {
   const kit = createKit(scene);
+  const crowd = createCrowd(scene, kit);
   // the soldiers are built as a round needs them, and kept
   const list: Enemy[] = [], mine: Enemy[] = [], theirs: Enemy[] = [];
   const ensure = (perSide: number) => {
-    while (mine.length < perSide) { const e = kit.makeSoldier(0); mine.push(e); list.push(e); }
-    while (theirs.length < perSide) { const e = kit.makeSoldier(1); theirs.push(e); list.push(e); }
+    while (mine.length < perSide) { const e = kit.makeSoldier(0, true); scene.add(e.flash); mine.push(e); list.push(e); }
+    while (theirs.length < perSide) { const e = kit.makeSoldier(1, true); scene.add(e.flash); theirs.push(e); list.push(e); }
   };
 
   // tracers: red for them, pale blue for your side
@@ -48,7 +125,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
   type Tracer = { l: THREE.Mesh; o: THREE.Vector3; d: THREE.Vector3; len: number; t: number; on: boolean };
   const pools = [0, 1].map((team) => ({
     next: 0,
-    items: Array.from({ length: touch ? 40 : 70 }, (): Tracer => {
+    items: Array.from({ length: touch ? 60 : 130 }, (): Tracer => {
       const l = new THREE.Mesh(tracerGeo, mats[team]);
       l.frustumCulled = false; l.visible = false;
       scene.add(l);
@@ -72,11 +149,11 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     const e = pool.find((x) => !x.alive);
     if (!e) return;
     const frontZ = team === 0 ? WAR_START_Z - 3 : -88;
-    const cols = Math.min(13, Math.max(4, Math.ceil(Math.sqrt(n * 2))));
+    const cols = Math.min(16, Math.max(4, Math.ceil(Math.sqrt(n * 2))));
     const col = i % cols, rank = Math.floor(i / cols);
     const z = frontZ + (team === 0 ? 1 : -1) * rank * 4 + (Math.random() - 0.5) * 1.6;
     e.x = (col - (cols - 1) / 2) * 4 + (Math.random() - 0.5) * 1.6; e.z = z;
-    e.alive = true; e.hp = team === 1 ? FOE_HP : ENEMY_HP; e.t = Math.random() * 6; e.kick = 0;
+    e.alive = true; e.hp = WAR_HP; e.t = Math.random() * 6; e.kick = 0;
     // (everyone is made exactly alike: one health, one aim, one rate of fire, one pace)
     e.stop = 30 + Math.random() * 14;
     e.speed = 4.2 + Math.random() * 1.8;
@@ -86,6 +163,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     e.tgt = null; e.tp = false; e.reT = 0;
     e.mv = Math.floor(Math.random() * MOVES.length); e.mvT = Math.random() * 2;
     e.flash.visible = false;
+    e.heard = 0;
     e.root.visible = true;
     e.root.position.set(e.x, 0, e.z);
     e.root.rotation.y = team === 0 ? Math.PI : 0; // (a soldier faces +z at rest: your side looks down the range, theirs at you)
@@ -108,10 +186,10 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     });
   }
 
-  /** a soldier sees you only in front of it (about 140° across), or if you are right on top of it; come at it from the side or behind and it does not know you are there */
+  /** a soldier sees you only in front of it (about 140° across), or if you are right on top of it; come at it from the side or behind and it does not know you are there, until you fire or the fight is down to its last few */
   function sees(e: Enemy, eye: THREE.Vector3) {
     const dx = eye.x - e.x, dz = eye.z - e.z, d = Math.hypot(dx, dz) || 1;
-    if (d < SENSE) return true;
+    if (d < SENSE || e.heard > clock || Math.min(alive[0] + 1, alive[1]) <= LAST) return true;
     const a = e.root.rotation.y;
     return (dx * Math.sin(a) + dz * Math.cos(a)) / d > VIEW_COS;
   }
@@ -127,6 +205,8 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
       const d = Math.hypot(eye.x - e.x, eye.z - e.z) * (0.85 + Math.random() * 0.3); // you are one soldier of your side like any other
       if (d < bd) { bd = d; best = null; you = true; }
     }
+    // nobody else left to shoot at: go and find you
+    if (!best && playerAlive && e.team === 1) you = true;
     e.tgt = best; e.tp = you; e.reT = 1 + Math.random() * 1.6;
   }
 
@@ -137,10 +217,10 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     const dist = Math.hypot(tx - e.x, tz - e.z);
     // one chance for everyone, whoever fires and whoever is aimed at (you included): a few percent far off, climbing as it closes
     // (low far off and rising as it closes: a firefight of a couple of minutes, not seconds)
-    // (their side shoots a little better than yours, to make up for you: one shooter who never misses on his own side)
-    const p = Math.min(0.4, (0.004 + 0.12 * Math.exp(-dist / 12)) * (e.team === 1 ? FOE_EDGE : 1));
+    const p = Math.min(0.6, (0.004 + 0.12 * Math.exp(-dist / 12)) * HIT);
     if (e.tp) { aimAt.copy(eye); aimAt.y -= 0.18; } else aimAt.set(tx, 1.15, tz);
     const hit = Math.random() < p;
+    const dmg = Math.random() < HEADS ? DAMAGE * 2 : DAMAGE;
     let close = false;
     if (!hit) {
       const off = (0.4 + Math.random() * 2.2) * (Math.random() < 0.5 ? -1 : 1);
@@ -161,8 +241,9 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     tr.l.quaternion.setFromUnitVectors(yAxis, dir);
     tr.l.position.copy(muzzle); tr.l.scale.setScalar(0.0001);
     tr.l.visible = true;
-    if (e.tp) { if (hit || close) pending.push({ at: now + travel / TRACER_SPEED, hit, you: true, from: e.root.position.clone(), dir: dir.clone(), tgt: null }); }
-    else if (hit && e.tgt) pending.push({ at: now + travel / TRACER_SPEED, hit, you: false, from: e.root.position.clone(), dir: dir.clone(), tgt: e.tgt });
+    if (e.tp) { if (hit || close) pending.push({ at: now + travel / TRACER_SPEED, hit, dmg, you: true, from: e.root.position.clone(), dir: dir.clone(), tgt: null }); }
+    else if (hit && e.tgt) pending.push({ at: now + travel / TRACER_SPEED, hit, dmg, you: false, from: e.root.position.clone(), dir: dir.clone(), tgt: e.tgt });
+    e.flash.position.copy(muzzle);
     e.flash.visible = true; e.flashT = 0.06; e.kick = 1;
     const far = Math.hypot(e.x - eye.x, e.z - eye.z);
     e.flash.scale.setScalar(0.45 + far * 0.012);
@@ -172,13 +253,13 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
   function step(e: Enemy, dt: number, now: number, eye: THREE.Vector3, hooks: Hooks, playerAlive: boolean) {
     e.t += dt;
     e.reT -= dt;
-    if (e.reT <= 0 || (!e.tp && (!e.tgt || !e.tgt.alive)) || (e.tp && (!playerAlive || !sees(e, eye)))) pick(e, eye, playerAlive);
+    if (e.reT <= 0 || (!e.tp && (!e.tgt || !e.tgt.alive)) || (e.tp && (!playerAlive || (!sees(e, eye) && alive[0] > 0)))) pick(e, eye, playerAlive);
     const has = e.tp || !!e.tgt;
     const tx = e.tp ? eye.x : e.tgt ? e.tgt.x : e.x;
     const tz = e.tp ? eye.z : e.tgt ? e.tgt.z : e.z - (e.team === 0 ? 1 : -1);
     let dx = tx - e.x, dz = tz - e.z, dist = Math.hypot(dx, dz) || 1;
     // the standoff tightens with time, so a long fight comes to a head instead of stalling
-    const hold = Math.max(14, e.stop - clock * 0.12);
+    const hold = Math.max(14, e.stop - clock * 0.3);
     let moving = false;
     if (!has) {
       // nothing to shoot at: march on the other end
@@ -232,7 +313,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
       e.burstLeft -= 1;
       if (limited && --e.mag <= 0) { e.reload = (FOE_RELOAD + Math.random() * 0.9) / rate; e.burstLeft = 0; }
       else if (e.burstLeft > 0) e.fireIn = (0.08 + Math.random() * 0.05) / rate;
-      else { e.burstLeft = 2 + Math.floor(Math.random() * 3); e.fireIn = (1 + Math.random() * 2) / rate; }
+      else { e.burstLeft = 2 + Math.floor(Math.random() * 3); e.fireIn = (0.55 + Math.random() * 1.2) / rate; }
     }
     if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) e.flash.visible = false; }
   }
@@ -252,12 +333,22 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
       // everyone appears at once, both sides together
       clock = 0;
       for (const team of [0, 1]) for (let i = 0; i < sizeOf(team); i++) spawnOne(team, i, sizeOf(team));
+      for (const e of list) if (e.alive) e.root.updateMatrixWorld(true);
+      crowd.draw(list);
     },
     blockRay: () => null,
-    clear: reset,
+    clear() { reset(); crowd.draw(list); },
+    alert(eye) {
+      for (const e of theirs) {
+        if (!e.alive || Math.hypot(eye.x - e.x, eye.z - e.z) > HEAR) continue;
+        if (e.heard <= clock) e.reT = Math.min(e.reT, 0.2 + Math.random() * 0.6); // it takes a moment to turn on you
+        e.heard = clock + 4;
+      }
+    },
     update(dt, now, eye, hooks, _moving: number | undefined, playerAlive = true) {
       clock += dt;
       for (const e of list) if (e.alive) step(e, dt, now, eye, hooks, playerAlive);
+      crowd.draw(list);
       for (const pool of pools) for (const t of pool.items) {
         if (!t.on) continue;
         t.t += dt;
@@ -271,13 +362,13 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
       for (let i = pending.length - 1; i >= 0; i--) {
         if (!pending[i] || pending[i].at > now) continue;
         const [p] = pending.splice(i, 1);
-        if (p.you) { if (p.hit) hooks.hurt(DAMAGE, p.from); else hooks.whiz(); }
-        else if (p.tgt && p.tgt.alive) { p.tgt.hp -= DAMAGE; if (p.tgt.hp <= 0) die(p.tgt, "body", p.dir, now); }
+        if (p.you) { if (p.hit) hooks.hurt(p.dmg, p.from); else hooks.whiz(); }
+        else if (p.tgt && p.tgt.alive) { p.tgt.hp -= p.dmg; if (p.tgt.hp <= 0) die(p.tgt, "body", p.dir, now); }
       }
     },
     live: () => theirs.filter((e) => e.alive).flatMap((e) => e.hits),
     damage(e, zone, dirIn, now) {
-      // your round: a body shot takes one hit, a head shot two (a foe has two hits of health, a soldier of your side one)
+      // your round does what anyone's does: DAMAGE, twice that to the head
       e.hp -= zone === "head" ? DAMAGE * 2 : DAMAGE;
       if (e.hp > 0) return false;
       die(e, zone, dirIn, now);
@@ -290,7 +381,8 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     mates: () => sizeOf(0) - alliesDown,
     matesOf: () => sizeOf(0),
     dispose() {
-      for (const e of list) scene.remove(e.root);
+      for (const e of list) scene.remove(e.flash);
+      crowd.dispose();
       for (const p of pools) for (const t of p.items) scene.remove(t.l);
       kit.dispose();
       [tracerGeo, ...mats].forEach((d) => d.dispose());

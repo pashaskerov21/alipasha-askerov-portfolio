@@ -294,20 +294,20 @@ function Game({ touch }: { touch: boolean }) {
           <button type="button" aria-pressed={bMode === "war"} onClick={() => setBMode("war")}>Team battle</button>
         </div>
         <p>{bMode === "war"
-          ? `Open ground, no cover: your side against theirs, you one of ${bMine}, against ${bFoes}. Your side has 10 health and drops to one round, you too; theirs has 20, so a body shot takes two and a head shot one. All appear together, far apart. Fall, and you watch.`
+          ? `Open ground, no cover: your side against theirs, you one of ${bMine}, against ${bFoes}. Everyone is alike, you too: ${WAR_HP} health, a round takes 10, a head shot 20. All appear together, far apart. Fall, and you watch.`
           : `You: ${PLAYER_HP} health · each foe: 10 · your round drops a foe, theirs takes 5 from you · every hit gives some health back`}</p>
       </div>
       {bMode === "war" ? (
         <>
           <div className={s.opt}>
             <span>Your side</span>
-            <div>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bMine === n} onClick={() => setBMine(n)}>{n}</button>)}</div>
+            <div className={s.sizes}>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bMine === n} onClick={() => setBMine(n)}>{n}</button>)}</div>
             <p>Soldiers on your side, you one of them</p>
           </div>
           <div className={s.opt}>
             <span>Foes</span>
-            <div>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bFoes === n} onClick={() => setBFoes(n)}>{n}</button>)}</div>
-            <p>{bMine} vs {bFoes}. Theirs take two rounds, a head shot one. Over 100 soldiers in all can slow a weak machine.</p>
+            <div className={s.sizes}>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bFoes === n} onClick={() => setBFoes(n)}>{n}</button>)}</div>
+            <p>{bMine} vs {bFoes}. A big battle is heavier on a weak phone.</p>
           </div>
         </>
       ) : (
@@ -466,7 +466,7 @@ function Game({ touch }: { touch: boolean }) {
             <h1 className={s.title}>{battle ? (bMode === "war" ? <>{bMine} vs {bFoes}.</> : <>1 vs {bCount}.</>) : <>Steel at 8 to {md.reach} m.</>}</h1>
             <p className={s.lede}>
               {battle && bMode === "war"
-                ? `An empty arena. Two sides, ${bMine} and ${bFoes}, appear at once, far apart, you one of yours, your soldiers drop to one round, theirs take two (a head shot, one). Nobody takes cover; every soldier shoots the nearest of the other side. Fall, and you fly the arena and watch your side finish it.`
+                ? `An empty arena. Two sides, ${bMine} and ${bFoes}, appear at once, far apart, you one of yours, everyone with ${WAR_HP} health: a round takes 10, a head shot 20. Nobody takes cover; every soldier shoots the nearest of the other side. Fall, and you fly the arena and watch your side finish it.`
                 : battle
                 ? `The foes run out of the far end and shoot back, and they do not stop. You have ${PLAYER_HP} health, each of them 10, your round drops a foe, theirs takes 5 from you. Strafe, and crouch (Ctrl) behind the low walls; every hit you land gives some health back.`
                 : "A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier."}

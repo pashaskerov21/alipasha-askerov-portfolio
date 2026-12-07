@@ -5,7 +5,7 @@ import { createTargets, type Target, type Zone } from "./targets";
 import { loadCloud, gunPoints, solidRifle, landmarks as findLandmarks, magPoints, type Landmarks } from "./gun";
 import { buildOptic, glass, lens, type Hardware, type OpticModel } from "./optics";
 import { createAudio } from "./audio";
-import { createBattle, DAMAGE, PLAYER_HIT, EYE_CROUCH, EYE_STAND, HEAL_BODY, HEAL_HEAD, PLAYER_HP, WAR_HP, PLAYER_X, PLAYER_Z_MIN, PLAYER_Z_MAX, type BattleSetup, type Enemy, type Fight } from "./battle";
+import { createBattle, EYE_CROUCH, EYE_STAND, HEAL_BODY, HEAL_HEAD, PLAYER_HP, WAR_HP, PLAYER_X, PLAYER_Z_MIN, PLAYER_Z_MAX, type BattleSetup, type Enemy, type Fight } from "./battle";
 import { createWar, ARENA_X, WAR_START_Z } from "./war";
 import { SOUNDS, modeById, opticById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
 
@@ -543,6 +543,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     flash.material.rotation = Math.random() * Math.PI;
     flash.scale.setScalar(0.09 + Math.random() * 0.06);
     audio.shot();
+    if (inWar()) battle.alert?.(cam.position);
     const tc = weapon.tracer?.color ?? 0xff7a33;
     muzzleLight.position.copy(flash.position);
     muzzleLight.intensity = 1.2 + Math.random() * 0.5;
@@ -638,8 +639,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     const m = mult(streak);
     const pts = Math.round((head ? 150 : 100) * m * (killed ? 1 : 0.3));
     score += pts;
-    // every foe you hit gives health back (they all drop): aggression is paid for
-    const heal = Math.min(maxHp() - hp, head ? HEAL_HEAD : HEAL_BODY);
+    // 1 vs N: every foe you hit gives health back. A team battle gives none: everyone there is alike
+    const heal = inWar() ? 0 : Math.min(maxHp() - hp, head ? HEAL_HEAD : HEAL_BODY);
     hp += heal;
     audio.ping(head, d);
     ev.hit({ id: ++hitId, points: pts, head, dist: Math.round(d), mult: m, heal });
@@ -880,7 +881,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       best: Math.max(prev, score),
       isBest: isBest && score > 0,
       clear: false, time: took,
-      battle: { won, kills: battle.kills(), total: battle.total(), hp, taken: Math.round((maxHp() - hp) / (inWar() ? DAMAGE : PLAYER_HIT)), war: inWar() ? { mates: battle.mates(), of: battle.matesOf(), fell: dead } : undefined },
+      battle: { won, kills: battle.kills(), total: battle.total(), hp, taken: hurtN, war: inWar() ? { mates: battle.mates(), of: battle.matesOf(), fell: dead } : undefined },
     };
     battle.clear();
     setPhase("over");
