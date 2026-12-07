@@ -217,7 +217,7 @@
 .padReload svg, .padAim svg { width: 22px; height: 22px; }
 .padReload[data-busy] svg { animation: busy 0.7s ease-in-out infinite alternate; }
 @keyframes busy { to { opacity: 0.3; transform: translateY(2px); } }
-.pad .padCrouch { position: absolute; right: calc(var(--pr) + 58px); bottom: calc(var(--pb) + 96px); width: 46px; height: 46px; }
+.pad .padCrouch { position: absolute; right: calc(var(--pr) + 80px); bottom: calc(var(--pb) + 96px); width: 46px; height: 46px; }
 .pad .padCrouch svg { width: 24px; height: 24px; }
 .pad .padCrouch[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 

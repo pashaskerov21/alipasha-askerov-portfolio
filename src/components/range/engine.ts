@@ -822,7 +822,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     hp = PLAYER_HP; hurtN = 0; hurtDir = 0; lastFoeSnd = -1;
     px = 0; pz = 0; py = EYE_STAND; vx = 0; vz = 0; crouchTog = false; stopMoving();
     showBench(!inBattle());
-    if (inBattle()) battle.begin(setup.battle); else battle.clear();
+    if (inBattle()) battle.begin(setup.battle, !isInfinite(setup)); else battle.clear();
     coolDown();
     Object.assign(stats, { shots: 0, hits: 0, heads: 0, bestStreak: 0, longest: 0, shown: 0 });
     ammo = weapon.mag; aimOn = false; adsT = 0; wasAiming = false;

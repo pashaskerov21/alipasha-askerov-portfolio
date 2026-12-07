@@ -147,10 +147,10 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
       </div>
       {hud.battle && (
         <button type="button" data-act="crouch" className={s.padCrouch} aria-pressed={hud.crouch} aria-label="Crouch">
-          {/* a figure squatting: head, bent back, knee, shin and foot */}
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle className={s.solid} cx="14" cy="4.6" r="2.2" />
-            <path d="M12.6 8.4l-3.6 4.2 5.2 1.4 1.4 5M9 12.6l-3.2 1.6M12.6 8.4l4.2 2.4M14.2 19h3.4" />
+          {/* a figure ducking behind cover: head low and forward, back bent, knees up, a ground line */}
+          <svg viewBox="0 0 24 24" aria-hidden="true" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle className={s.solid} cx="15.5" cy="6.4" r="2.3" />
+            <path d="M13 10.2l-4.6 3.4 5.4.4M13.8 14l-.6 4.2M17 11.2l-3-.6M4 20.5h16" />
           </svg>
         </button>
       )}

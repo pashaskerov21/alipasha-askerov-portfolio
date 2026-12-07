@@ -79,11 +79,15 @@ export type Enemy = {
   amp: number; w: number; ph: number;
   t: number;
   fireIn: number; burstLeft: number; flashT: number; kick: number;
+  /** rounds left in its magazine, and the seconds left of the reload it is in (0: not reloading) */
+  mag: number; reload: number;
 };
 
 const POOL = 24; // the most that can stand at once (more than the largest of ALIVES)
 const TRACER_SPEED = 230, TRACER_TAIL = 7; // m/s as drawn · m of streak behind the head
 const SPAWN_NEAR = 38, SPAWN_FAR = 72;
+const FOE_MAG = 30; // a foe's magazine when ammo is limited: it fires 30, then changes it
+const FOE_RELOAD = 2.6; // seconds, at the aim's base rate
 const MIN_DIST = 8; // never closer than this to the shooter (m)
 const MAX_ANGLE = 0.96; // stays within ~55° of straight ahead of the shooter, where they can look
 const MUZZLE = new THREE.Vector3(0.06, 1.2, 1.0); // the rifle's tip, in the soldier's frame
@@ -155,7 +159,7 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
     root.add(flash);
     scene.add(root);
     const hits = [head, torso, legMeshL, legMeshR];
-    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0 };
+    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0, mag: FOE_MAG, reload: 0 };
     head.userData = { enemy: e, zone: "head" };
     for (const m of hits) if (m !== head) m.userData = { enemy: e, zone: "body" };
     return e;
@@ -223,6 +227,8 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
   const pending: { at: number; from: THREE.Vector3; hit: boolean }[] = [];
 
   // the field
+  /** ammo limited: the foes run dry and change magazines too */
+  let limited = false;
   let cfg: BattleSetup = { total: 50, alive: 12, aim: "veteran" };
   let spawned = 0, alive = 0, kills = 0, spawnIn = 0;
   const yAxis = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3(), aimAt = new THREE.Vector3(), muzzle = new THREE.Vector3(), dir = new THREE.Vector3();
@@ -241,6 +247,7 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
     e.speed = (rusher ? 5.6 + Math.random() * 1.8 : 4.4 + Math.random() * 2) * a.speed;
     e.amp = 1.4 + Math.random() * 2.2; e.w = 1 + Math.random() * 1.5; e.ph = Math.random() * Math.PI * 2;
     e.fireIn = 1.2 + Math.random() * 1.6; e.burstLeft = 0; e.flashT = 0;
+    e.mag = Math.round(FOE_MAG * (0.6 + Math.random() * 0.4)); e.reload = 0;
     e.flash.visible = false;
     e.root.visible = true;
     e.root.position.set(e.x, 0, e.z);
@@ -320,15 +327,19 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
     e.torso.rotation.z = advancing ? Math.sin(stride) * 0.05 : 0;
     // the rifle kicks back when it fires
     e.kick *= Math.exp(-dt * 16);
-    e.aimG.rotation.x = -e.kick * 0.1;
+    // changing a magazine: the rifle drops from the shoulder
+    e.aimG.rotation.x = -e.kick * 0.1 + 0.9 * Math.min(1, e.reload * 6);
     e.aimG.position.z = 0.12 - e.kick * 0.05;
     e.root.updateMatrixWorld(true);
 
     // fire in bursts, run and gun: never takes cover, never stops
     e.fireIn -= dt;
-    if (e.fireIn <= 0 && e.dist < 110) {
+    if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.mag = FOE_MAG; e.fireIn = 0.25 + Math.random() * 0.5; } }
+    else if (e.fireIn <= 0 && e.dist < 110) {
       fire(e, now, eye, hooks, moving);
       e.burstLeft -= 1;
+      if (limited && --e.mag <= 0) { e.reload = (FOE_RELOAD + Math.random() * 0.9) / aim.rate; e.burstLeft = 0; }
+      else
       if (e.burstLeft > 0) e.fireIn = (0.08 + Math.random() * 0.05) / aim.rate;
       else { e.burstLeft = 3 + Math.floor(Math.random() * 4); e.fireIn = (0.7 + Math.random() * 1.3) / aim.rate; }
     }
@@ -344,8 +355,9 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
 
   return {
     /** a new round: nobody on the field, the first foes about to come */
-    begin(s: BattleSetup) {
+    begin(s: BattleSetup, limitedAmmo = false) {
       cfg = s;
+      limited = limitedAmmo;
       spawned = 0; alive = 0; kills = 0; spawnIn = 0.3;
       reset();
       cover.visible = true;
