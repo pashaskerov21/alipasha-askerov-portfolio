@@ -5,7 +5,7 @@ import { createTargets, type Target, type Zone } from "./targets";
 import { loadCloud, gunPoints, solidRifle, landmarks as findLandmarks, magPoints, type Landmarks } from "./gun";
 import { buildOptic, glass, lens, type Hardware, type OpticModel } from "./optics";
 import { createAudio } from "./audio";
-import { createBattle, EYE_CROUCH, EYE_STAND, HEAL_BODY, HEAL_HEAD, PLAYER_HP, WAR_HP, PLAYER_X, PLAYER_Z_MIN, PLAYER_Z_MAX, type BattleSetup, type Enemy, type Fight } from "./battle";
+import { createBattle, MARCHES, SECTORS, EYE_CROUCH, EYE_STAND, HEAL_BODY, HEAL_HEAD, PLAYER_HP, WAR_HP, PLAYER_X, PLAYER_Z_MIN, PLAYER_Z_MAX, type BattleSetup, type Enemy, type Fight, type March, type Sector } from "./battle";
 import { createWar, ARENA_X, WAR_START_Z } from "./war";
 import { SOUNDS, modeById, opticById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
 
@@ -22,7 +22,7 @@ export type Hud = {
   /** battleground: your health, a counter that ticks up each time you are hit and the bearing of that hit (rad, 0 ahead, + right), foes still to drop, foes dropped */
   battle: boolean; hp: number; hurt: number; hurtDir: number; foes: number; kills: number;
   /** battleground: crouched (behind cover, out of sight of the far rifles) */
-  crouch: boolean;
+  crouch: boolean; march: import("./battle").March; sector: import("./battle").Sector | null; /** a team battle you command: you can join and leave it */ commander: boolean;
   /** team battle: your side still standing besides you (-1 when it is not one), and whether you have fallen and are watching */
   mates: number; spec: boolean;
 };
@@ -33,7 +33,7 @@ export type Result = {
   /** the fun round: how long it took (s); `best` is then the best time */
   clear: boolean; time: number;
   /** a battleground round: won or lost, foes dropped of the total, health left, rounds that hit you */
-  battle?: { won: boolean; kills: number; total: number; hp: number; taken: number; /** a team battle: your side left, its size, whether you fell */ war?: { mates: number; of: number; fell: boolean } };
+  battle?: { won: boolean; kills: number; total: number; hp: number; taken: number; /** a team battle: your side left, its size, whether you fell */ war?: { left: number; of: number; fell: boolean } };
 };
 export type Events = {
   phase: (p: Phase) => void;
@@ -64,7 +64,7 @@ const isClear = (s: Setup) => s.game === "range" && s.secs < 0;
 const isInfinite = (s: Setup) => s.ammo === "infinite";
 // the best score (timed rounds) or the best time (clear); infinite ammo keeps its own; a battleground round keeps its own by size and aim
 const bestKey = (s: Setup) => s.game === "battle"
-  ? `range:battle:${s.weapon}:${s.battle.total}:${s.battle.alive}:${s.battle.aim}${s.battle.war ? `:war${s.battle.mine ?? s.battle.total}` : ""}${isInfinite(s) ? ":inf" : ""}`
+  ? `range:battle:${s.weapon}:${s.battle.total}:${s.battle.alive}:${s.battle.aim}${s.battle.war ? `:war${s.battle.mine ?? s.battle.total}${s.battle.watch ? ":cmd" : ""}` : ""}${isInfinite(s) ? ":inf" : ""}`
   : `range:${isClear(s) ? "time" : "best"}:${s.weapon}:${isClear(s) ? "" : s.secs + ":"}${s.mode}${isInfinite(s) ? ":inf" : ""}`;
 const readBest = (s: Setup) => {
   try {
@@ -294,8 +294,34 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   const inBattle = () => setup.game === "battle";
   const maxHp = () => (setup.game === "battle" && setup.battle.war ? WAR_HP : PLAYER_HP);
   const inWar = () => setup.game === "battle" && !!setup.battle.war;
-  /** a team battle: you have fallen, and fly about watching */
-  let dead = false;
+  /** a team battle: you are out of the fight (fallen, or commanding) and fly about watching; `fell` if you were dropped */
+  let dead = false, fell = false;
+  /** the commander: join the fight in a soldier's place, or step out of it again */
+  const join = () => {
+    if (!inWar() || !setup.battle.watch || fell || phase !== "live" || endAt >= 0) return;
+    if (dead) {
+      const place = war.take?.(cam.position);
+      if (!place) return;
+      dead = false; hp = place.hp; px = place.x; pz = place.z; py = EYE_STAND;
+      view.pitch = 0;
+    } else {
+      war.leave?.(px, pz, hp);
+      dead = true; py = 8;
+      if (reloading) resetRifle();
+    }
+    firing = false; aimOn = false; burst = 0; vx = 0; vz = 0; crouchTog = false; stopMoving();
+    hud();
+  };
+  /** your standing orders in a team battle */
+  let march: March = "free", sector: Sector | null = null;
+  /** give an order: a way of moving, or a sector to fire on (the same sector again lifts it) */
+  const command = (c: { march?: March; sector?: Sector }) => {
+    if (!inWar() || (phase !== "live" && phase !== "countdown")) return;
+    if (c.march) march = c.march;
+    if (c.sector) sector = sector === c.sector ? null : c.sector;
+    war.command?.(march, sector, cam.position, view.yaw, !!c.march);
+    hud();
+  };
   const fv = new THREE.Vector3(), rv = new THREE.Vector3();
   // battleground: the shooter strafes along the line and crouches (A/D or the arrows, C; the buttons on a phone)
   // crouch: Ctrl held, or toggled with C (or the phone's button)
@@ -313,7 +339,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     time: isClear(setup) || inBattle() ? played : timeLeft,
     hits: stats.hits, heads: stats.heads, shown: stats.shown, left: targets.up(), shots: stats.shots,
     infinite: isInfinite(setup),
-    battle: inBattle(), hp, hurt: hurtN, hurtDir, foes: battle.left(), kills: battle.kills(), crouch, mates: inWar() ? battle.mates() : -1, spec: dead,
+    battle: inBattle(), hp, hurt: hurtN, hurtDir, foes: battle.left(), kills: battle.kills(), crouch, mates: inWar() ? battle.mates() : -1, spec: dead, march, sector, commander: inWar() && !!setup.battle.watch && !fell,
   });
   const optic = () => opticById(setup.optic);
 
@@ -651,7 +677,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
 
   /** battleground: a round from a foe lands on you */
   function hurtPlayer(dmg: number, fromPos: THREE.Vector3) {
-    if (phase !== "live" || hp <= 0 || endAt >= 0) return;
+    if (phase !== "live" || dead || hp <= 0 || endAt >= 0) return;
     hp = Math.max(0, hp - dmg);
     hurtN++;
     // where it came from, against where you look: 0 straight ahead, + to the right
@@ -667,7 +693,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   }
   /** a team battle: you go down; your side fights on and you watch from a free camera */
   function goDown() {
-    dead = true; firing = false; aimOn = false; burst = 0;
+    dead = true; fell = true; firing = false; aimOn = false; burst = 0;
     hud();
   }
   const foeHooks = {
@@ -839,7 +865,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
 
   function begin() {
     score = 0; streak = 0; burst = 0; hitId = 0;
-    hp = maxHp(); hurtN = 0; hurtDir = 0; lastFoeSnd = -1; dead = false;
+    hp = maxHp(); hurtN = 0; hurtDir = 0; lastFoeSnd = -1; dead = inWar() && !!setup.battle.watch; fell = false;
     battle = inWar() ? war : solo;
     solo.clear(); war.clear();
     px = 0; pz = inWar() ? WAR_START_Z : 0; py = EYE_STAND; vx = 0; vz = 0; crouchTog = false; stopMoving();
@@ -847,11 +873,14 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     // an empty arena in either battle: no overhead baffles, booth, marks or plate stands; only the 1-vs-N line keeps its side baffles
     showFurniture(!inBattle(), !inWar());
     if (inBattle()) battle.begin(setup.battle, !isInfinite(setup));
+    march = "free"; sector = null;
     coolDown();
     Object.assign(stats, { shots: 0, hits: 0, heads: 0, bestStreak: 0, longest: 0, shown: 0 });
     ammo = weapon.mag; aimOn = false; adsT = 0; wasAiming = false;
     resetRifle();
     view.yaw = 0; view.pitch = 0; recoil.p = recoil.y = 0;
+    // the commander starts above and behind your side, looking down the field
+    if (dead) { py = 13; pz = 12; view.pitch = -0.32; }
     turn.identity(); spin.x = spin.y = 0; idleT = 99; // back in the armory the rifle sits as built
     timeLeft = Math.max(0, setup.secs); played = 0; endAt = -1; countLeft = 3; lastCount = 4; spawnIn = 0.4;
     targets.reset();
@@ -863,7 +892,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   /** a battleground round ends: every foe dropped (won), or your health gone (lost) */
   function overBattle() {
     const won = battle.left() === 0 && (inWar() || hp > 0);
-    if (won && hp > 0) score += hp * 10;
+    if (won && hp > 0 && !dead) score += hp * 10;
     if (won && inWar()) score += battle.mates() * 20; // health left is worth something
     const prev = readBest(setup), isBest = score > prev;
     if (isBest) { try { localStorage.setItem(bestKey(setup), String(score)); } catch { /* private mode: the best is not kept */ } }
@@ -881,7 +910,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       best: Math.max(prev, score),
       isBest: isBest && score > 0,
       clear: false, time: took,
-      battle: { won, kills: battle.kills(), total: battle.total(), hp, taken: hurtN, war: inWar() ? { mates: battle.mates(), of: battle.matesOf(), fell: dead } : undefined },
+      battle: { won, kills: battle.kills(), total: battle.total(), hp, taken: hurtN, war: inWar() ? { left: battle.mates() + (dead ? 0 : 1), of: setup.battle.mine ?? setup.battle.total, fell } : undefined },
     };
     battle.clear();
     setPhase("over");
@@ -1008,6 +1037,12 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (!locked) return;
     if (e.code === "KeyR" && phase === "live") reload();
     if (e.code === "KeyM") toggleMute();
+    if (inWar() && !e.repeat) {
+      if (e.code === "KeyF") join();
+      const m = MARCHES.find((x) => e.code === `Digit${x.key}` || e.code === `Key${x.key}`), sec = SECTORS.find((x) => e.code === `Key${x.key}`);
+      if (m) command({ march: m.id });
+      if (sec) command({ sector: sec.id });
+    }
     if (inBattle()) {
       // Ctrl is the crouch: keep the browser from taking Ctrl+D (bookmark), Ctrl+A and the like while it is held
       if (e.ctrlKey && (phase === "live" || phase === "countdown")) e.preventDefault();
@@ -1338,6 +1373,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     /** on a phone: strafe buttons, held (-1 left, 1 right, 0 let go) */
     /** the phone's stick: x right, y back (both -1 to 1, 0 at rest) */
     stick(x: number, y: number) { padDir = x; padZ = y; },
+    command,
+    join,
     /** on a phone: the crouch button toggles */
     toggleCrouch() { if (inBattle() && phase === "live") { crouchTog = !crouchTog; syncCrouch(); hud(); } },
     /** back to the rifle on display */

@@ -12,7 +12,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export type Aim = "rookie" | "veteran" | "elite";
 /** 1 vs `total`; `alive` is how many are on the field at once; `aim` how well they shoot */
-export type BattleSetup = { total: number; alive: number; aim: Aim; /** a team battle: `total` a side, you one of yours */ war?: boolean; /** a team battle: your side's size, you one of it (`total` is theirs) */ mine?: number };
+export type BattleSetup = { total: number; alive: number; aim: Aim; /** a team battle: `total` a side, you one of yours */ war?: boolean; /** a team battle: your side's size, you one of it (`total` is theirs) */ mine?: number; /** a team battle you start as the commander: out of the fight, with a free camera, until you join it */ watch?: boolean };
 
 export const PLAYER_HP = 100;
 export const ENEMY_HP = 10;
@@ -516,6 +516,24 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
   };
 }
 
+/** a team battle's orders to your side: how it moves, and where it fires (null: wherever it likes) */
+export type March = "free" | "attack" | "hold" | "follow" | "back" | "left" | "right";
+export type Sector = "left" | "center" | "right";
+export const MARCHES: { id: March; label: string; key: string }[] = [
+  { id: "attack", label: "Attack", key: "1" },
+  { id: "hold", label: "Hold", key: "2" },
+  { id: "follow", label: "Follow", key: "3" },
+  { id: "back", label: "Fall back", key: "4" },
+  { id: "left", label: "Go left", key: "Q" },
+  { id: "right", label: "Go right", key: "E" },
+  { id: "free", label: "At will", key: "5" },
+];
+export const SECTORS: { id: Sector; label: string; key: string }[] = [
+  { id: "left", label: "Left", key: "Z" },
+  { id: "center", label: "Centre", key: "X" },
+  { id: "right", label: "Right", key: "V" },
+];
+
 /** what the engine needs of a fight: the 1-vs-N battleground and the team battle both have it */
 export type Fight = {
   begin(s: BattleSetup, limitedAmmo?: boolean): void;
@@ -529,5 +547,12 @@ export type Fight = {
   mates(): number; matesOf(): number;
   /** you fired from here: whoever is near enough hears it */
   alert?(eye: THREE.Vector3): void;
+  /** your orders: the sectors are measured from where you stand and look (`yaw`) as you give them */
+  /** `moved`: the way of moving was ordered just now (left and right go a stretch further each time) */
+  command?(march: March, sector: Sector | null, eye: THREE.Vector3, yaw: number, moved?: boolean): void;
+  /** join the fight: the soldier of your side nearest to you steps out and you take its place and health (null: none left) */
+  take?(eye: THREE.Vector3): { x: number; z: number; hp: number } | null;
+  /** step out again: a soldier takes your place with your health */
+  leave?(x: number, z: number, hp: number): void;
   dispose(): void;
 };

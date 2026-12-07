@@ -425,3 +425,37 @@
 .sides div { height: 4px; background: #ff3b24; overflow: hidden; }
 .sides i { display: block; height: 100%; background: var(--fg); transform-origin: left; transition: transform 0.3s ease-out; }
 .root[data-touch] .sides { top: 52px; width: min(300px, 44vw); }
+
+/* team battle orders: the list along the bottom on a desktop; on a phone only the standing ones, under the sides bar */
+.orders { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; pointer-events: none; }
+.orders div { display: flex; gap: 4px; }
+.orders span { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--line); background: rgb(14 14 12 / 0.6); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.orders kbd { font: inherit; color: var(--fg); opacity: 0.6; }
+.orders span[data-on] { border-color: var(--signal); color: var(--signal); }
+.root[data-touch] .orders { bottom: auto; top: 72px; display: flex; }
+.root[data-touch] .orders span { display: none; padding: 4px 8px; }
+.root[data-touch] .orders span[data-on] { display: flex; }
+.root[data-touch] .orders kbd { display: none; }
+.orderSheet { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; padding: 10px; border: 1px solid var(--line); background: rgb(14 14 12 / 0.92); z-index: 2; }
+.orderSheet div { display: flex; gap: 6px; }
+.orderSheet > span { font: 500 9px/1 var(--font-mono), monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.pad .orderSheet button { width: auto; height: 38px; min-width: 62px; padding: 0 10px; border-radius: 0; font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.pad .orderSheet button[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: var(--bg); }
+/* "At will" is the default: on a phone it needs no chip */
+.root[data-touch] .orders div:first-child span:last-child[data-on] { display: none; }
+/* on a desktop the health block stands clear of the sound label under it */
+.root:not([data-touch]) .health { bottom: 52px; }
+/* fallen, you still command: the banner goes up top, clear of the orders */
+.root:not([data-touch]) .fallen { bottom: auto; top: 96px; }
+/* the commander: join / step out */
+.pad .padJoin { position: absolute; right: var(--pr); top: calc(var(--pt) + 58px); width: auto; height: 36px; padding: 0 14px; border-radius: 0; border-color: var(--signal); color: var(--signal); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+.stepOut { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); white-space: nowrap; pointer-events: none; }
+.ammo[hidden], .padRight[hidden], .pad .padFire[hidden] { display: none; }
+/* the commander's note says its piece and gets out of the view */
+.fallen[data-cmd] { animation: cmdGone 0.6s ease-in 6s forwards; }
+@keyframes cmdGone { to { opacity: 0; visibility: hidden; } }
+/* the two rows of orders say which is which; on a narrow phone the buttons wrap */
+.orders em { align-self: center; font: 500 9px/1 var(--font-mono), monospace; font-style: normal; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-right: 4px; }
+.root[data-touch] .orders em { display: none; }
+.orderSheet { width: max-content; max-width: min(620px, 94vw); }
+.orderSheet div { flex-wrap: wrap; justify-content: center; }

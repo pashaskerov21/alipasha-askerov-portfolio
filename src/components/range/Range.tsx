@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import Link from "next/link";
 import { createRange, type Game as GameId, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
-import { AIMS, ALIVES, COUNTS, WAR_SIZES, PLAYER_HP, WAR_HP, aimById, type Aim } from "./battle";
+import { AIMS, ALIVES, COUNTS, MARCHES, SECTORS, WAR_SIZES, PLAYER_HP, WAR_HP, aimById, type Aim, type March, type Sector } from "./battle";
 import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
 import s from "./range.module.css";
 
@@ -77,6 +77,8 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
   };
   const release = () => { if (knob.current) knob.current.style.transform = ""; eng.current?.stick(0, 0); };
   const [fire, setFire] = useState(false);
+  const [orders, setOrders] = useState(false);
+  const commanding = hud.mates >= 0; // (fallen, you still command)
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
@@ -87,6 +89,10 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
     if (act === "pause") return en.pause();
     if (act === "mute") return en.toggleMute();
     if (act === "crouch") return en.toggleCrouch();
+    if (act === "orders") return setOrders((v) => !v);
+    if (act === "join") { en.trigger(false); en.stick(0, 0); return en.join(); }
+    if (act?.startsWith("march:")) { en.command({ march: act.slice(6) as March }); return setOrders(false); }
+    if (act?.startsWith("sector:")) { en.command({ sector: act.slice(7) as Sector }); return setOrders(false); }
     e.currentTarget.setPointerCapture(e.pointerId);
     // the stick: a thumb on it moves the shooter, and does not turn the view
     const stick = act === "stick";
@@ -119,9 +125,23 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
             {muted ? <path d="M11 6l4 4M15 6l-4 4" /> : <path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6 6 0 0 1 0 9" />}
           </svg>
         </button>
+        {commanding && (
+          <button type="button" data-act="orders" aria-label="Orders" aria-expanded={orders}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 15V1.5" /><path className={s.solid} d="M4 2h9.5l-2.2 3 2.2 3H4z" /></svg>
+          </button>
+        )}
       </div>
+      {commanding && orders && (
+        <div className={s.orderSheet}>
+          <span>Move</span>
+          <div>{MARCHES.map((m) => <button key={m.id} type="button" data-act={`march:${m.id}`} aria-pressed={hud.march === m.id}>{m.label}</button>)}</div>
+          <span>Fire on</span>
+          <div>{SECTORS.map((x) => <button key={x.id} type="button" data-act={`sector:${x.id}`} aria-pressed={hud.sector === x.id}>{x.label}</button>)}</div>
+        </div>
+      )}
       {/* right thumb, from the bottom: fire, the sight (small) above it, the reload above that; the crouch beside the sight */}
-      <div className={s.padRight}>
+      {hud.commander && <button type="button" data-act="join" className={s.padJoin}>{hud.spec ? "Join fight" : "Step out"}</button>}
+      <div className={s.padRight} hidden={hud.spec}>
         <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" data-busy={hud.reloading ? "" : undefined} disabled={hud.infinite || (!hud.reloading && hud.ammo >= hud.mag)}>
           {/* a curved rifle magazine, a round showing at its lips */}
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -145,7 +165,7 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
         </svg>
       </button>
       </div>
-      {hud.battle && (
+      {hud.battle && !hud.spec && (
         <button type="button" data-act="crouch" className={s.padCrouch} aria-pressed={hud.crouch} aria-label="Crouch">
           {/* a figure ducking behind cover: head low and forward, back bent, knees up, a ground line */}
           <svg viewBox="0 0 24 24" aria-hidden="true" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -156,7 +176,7 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
       )}
       {/* left thumb: the fire button over the stick */}
       <div className={s.padLeft}>
-        <button type="button" data-act="fire" className={`${s.padFire}`} aria-pressed={fire} aria-label="Fire">
+        <button type="button" data-act="fire" hidden={hud.spec} className={`${s.padFire}`} aria-pressed={fire} aria-label="Fire">
         {/* a round: the bullet, the case, the rim */}
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path className={s.solid} d="M12 1.5c-2.1 1.7-3.2 4.2-3.2 7.2v1.1h6.4V8.7c0-3-1.1-5.5-3.2-7.2z" />
@@ -193,7 +213,7 @@ function Game({ touch }: { touch: boolean }) {
   const eng = useRef<RangeEngine | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [load, setLoad] = useState(0);
-  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, crouch: false, mates: -1, spec: false });
+  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, crouch: false, mates: -1, spec: false, march: "free", sector: null, commander: false });
   const [hits, setHits] = useState<Hit[]>([]);
   const [count, setCount] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -210,6 +230,7 @@ function Game({ touch }: { touch: boolean }) {
   const [game, setGame] = useState<GameId>("range");
   const [bCount, setBCount] = useState<number>(50);
   const [bMode, setBMode] = useState<"solo" | "war">("solo");
+  const [bWatch, setBWatch] = useState(false);
   const [bMine, setBMine] = useState<number>(30);
   const [bFoes, setBFoes] = useState<number>(30);
   const [bAlive, setBAlive] = useState<number>(12);
@@ -246,8 +267,8 @@ function Game({ touch }: { touch: boolean }) {
 
   // the armory's choices go to the engine as they change
   useEffect(() => {
-    eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode, game, battle: { total: bMode === "war" ? bFoes : bCount, mine: bMine, alive: bAlive, aim: bAim, war: bMode === "war" } });
-  }, [weapon, optic, secs, mode, ammoMode, game, bCount, bMode, bMine, bFoes, bAlive, bAim]);
+    eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode, game, battle: { total: bMode === "war" ? bFoes : bCount, mine: bMine, alive: bAlive, aim: bAim, war: bMode === "war", watch: bMode === "war" && bWatch } });
+  }, [weapon, optic, secs, mode, ammoMode, game, bCount, bMode, bMine, bFoes, bWatch, bAlive, bAim]);
   // on a phone: how fast a thumb turns the view, kept between visits
   const [sens, setSens] = useState(readSens);
   useEffect(() => {
@@ -299,6 +320,14 @@ function Game({ touch }: { touch: boolean }) {
       </div>
       {bMode === "war" ? (
         <>
+          <div className={s.opt}>
+            <span>You are</span>
+            <div>
+              <button type="button" aria-pressed={!bWatch} onClick={() => setBWatch(false)}>Soldier</button>
+              <button type="button" aria-pressed={bWatch} onClick={() => setBWatch(true)}>Commander</button>
+            </div>
+            <p>{bWatch ? "Watch from above and give orders; join the fight when you like" : "In the front rank from the start"}</p>
+          </div>
           <div className={s.opt}>
             <span>Your side</span>
             <div className={s.sizes}>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bMine === n} onClick={() => setBMine(n)}>{n}</button>)}</div>
@@ -411,7 +440,15 @@ function Game({ touch }: { touch: boolean }) {
             </div>
           );
         })()}
-        {hud.spec && <div className={s.fallen}><b>You fell</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, mouse to look"} · {hud.mates} of yours left</span></div>}
+        {/* your orders: on a desktop the whole list with its keys, on a phone just the ones standing (the flag button opens the list) */}
+        {hud.mates >= 0 && (
+          <div className={s.orders} aria-label="Orders">
+            <div><em>Move</em>{MARCHES.map((m) => <span key={m.id} data-on={hud.march === m.id ? "" : undefined}><kbd>{m.key}</kbd>{m.label}</span>)}</div>
+            <div><em>Fire</em>{SECTORS.map((x) => <span key={x.id} data-on={hud.sector === x.id ? "" : undefined}><kbd>{x.key}</kbd>{x.label}</span>)}</div>
+          </div>
+        )}
+        {hud.spec && <div className={s.fallen} data-cmd={hud.commander ? "" : undefined}><b>{hud.commander ? "Commander" : "You fell"}</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, mouse to look"} · {hud.commander ? (touch ? "Join when ready" : "F to join") : `${hud.mates} of yours left`}</span></div>}
+        {!touch && hud.commander && !hud.spec && <div className={s.stepOut}>F · step out and command</div>}
         {battle && !hud.spec && (
           <>
             <div className={s.health} data-low={hud.hp <= maxHp * 0.3 ? "" : undefined}>
@@ -423,7 +460,7 @@ function Game({ touch }: { touch: boolean }) {
             {hud.hp <= maxHp * 0.3 && hud.hp > 0 && <div className={s.dying} />}
           </>
         )}
-        <div className={s.ammo} data-low={!hud.infinite && hud.ammo <= 5 ? "" : undefined}>
+        <div className={s.ammo} hidden={hud.spec} data-low={!hud.infinite && hud.ammo <= 5 ? "" : undefined}>
           <b>{hud.infinite ? "∞" : hud.reloading ? "··" : pad(hud.ammo)}</b>{!hud.infinite && <span>/ {hud.mag}</span>}
           <i>{hud.infinite ? w.caliber : hud.reloading ? "Reloading" : hud.ammo === 0 ? (touch ? "Reload" : "Press R") : w.caliber}</i>
         </div>
@@ -571,7 +608,7 @@ function Game({ touch }: { touch: boolean }) {
             {result.battle ? (
               <>
                 <div><dt>Foes down</dt><dd>{result.battle.kills}<i>of {result.battle.total}</i></dd></div>
-                {result.battle.war && <div><dt>Your side</dt><dd>{result.battle.war.mates + (result.battle.war.fell ? 0 : 1)}<i>of {result.battle.war.of + 1}{result.battle.war.fell ? " · you fell" : ""}</i></dd></div>}
+                {result.battle.war && <div><dt>Your side</dt><dd>{result.battle.war.left}<i>of {result.battle.war.of}{result.battle.war.fell ? " · you fell" : ""}</i></dd></div>}
                 <div><dt>Health left</dt><dd>{result.battle.hp}<i>{result.battle.taken} rounds hit you</i></dd></div>
                 <div><dt>Time</dt><dd>{clock(result.time)}</dd></div>
               </>

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createKit, DAMAGE, WAR_HP, type BattleSetup, type Burst, type Enemy, type Fight, type Hooks } from "./battle";
+import { createKit, DAMAGE, WAR_HP, type BattleSetup, type Burst, type Enemy, type Fight, type Hooks, type March, type Sector } from "./battle";
 
 /**
  * Team battle, in the open: your side (bone, you one of them) against theirs (red). Nobody takes cover. Every soldier
@@ -20,6 +20,18 @@ const HEADS = 0.15; // the share of landed rounds that find the head
 const HEAR = 45; // they hear your rifle this far off (m)
 const LAST = 5; // with this few left on a side, everyone sees all round
 const CAPACITY = 100; // the largest side
+const SECTOR_HALF = 0.18; // the centre sector is this far either side of where you looked (rad); left and right are the rest
+const URGENT = 12; // whatever the order, an enemy this close (m) is dealt with first
+const SHIFT = 14; // "go left" and "go right" move your side this far (m), each time ordered
+/**
+ * What an order does to your side's aim, set from simulated battles so that at even numbers a good order helps and none
+ * wins by itself (a side standing its ground already has the better of one walking into it).
+ */
+export const TUNE = {
+  aim: { free: 1, attack: 0.92, hold: 0.97, follow: 0.78, back: 0.78, left: 0.97, right: 0.97 } as Record<March, number>,
+  focusAim: 1.14, // firing into the ordered sector
+  focusBias: 1.4, // how much farther an enemy outside it seems: a near one is still taken first
+};
 /** the ways a soldier moves, as [toward the target, across it (+ to its right)]; the sideways ones come up twice */
 const MOVES: [number, number][] = [[1, 0], [-0.8, 0], [0, -1], [0, 1], [0, -1], [0, 1], [0.7, -0.7], [0.7, 0.7], [-0.6, -0.7], [-0.6, 0.7], [0, 0]];
 const VIEW_COS = Math.cos(1.22); // half of a ~140° field of view
@@ -133,15 +145,25 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     }),
   }));
   const pending: Shot[] = [];
+  // your orders to your side (you still give them after you fall, from the free camera)
+  let march: March = "free", sector: Sector | null = null;
+  const from0 = { x: 0, z: 0, yaw: 0 };
+  let followYaw = 0; // where you looked as you called them to you
+  const goals = new Map<Enemy, { x: number; z: number }>(); // where "go left / right" takes each of yours
+  const sectorOf = (x: number, z: number): Sector => {
+    const dx = x - from0.x, dz = z - from0.z, sin = Math.sin(from0.yaw), cos = Math.cos(from0.yaw);
+    const a = Math.atan2(dx * cos - dz * sin, -dx * sin - dz * cos);
+    return a < -SECTOR_HALF ? "left" : a > SECTOR_HALF ? "right" : "center";
+  };
 
   let limited = false;
   let cfg: BattleSetup = { total: 25, alive: 12, aim: "veteran", war: true };
   const spawned = [0, 0], alive = [0, 0];
-  let kills = 0, alliesDown = 0;
+  let kills = 0;
   let clock = 0; // seconds into the round: the standoff closes as it goes
   const yAxis = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3(), aimAt = new THREE.Vector3(), muzzle = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3();
   /** each side's soldiers (yours without you): `mine` is your side's size, you one of it, `total` is theirs */
-  const sizeOf = (team: number) => (team === 0 ? Math.max(0, (cfg.mine ?? cfg.total) - 1) : cfg.total);
+  const sizeOf = (team: number) => (team === 0 ? Math.max(0, (cfg.mine ?? cfg.total) - (cfg.watch ? 0 : 1)) : cfg.total);
 
   /** soldier `i` of `n` on a side: a spread-out block of ranks (4 m across, 4 m deep), your front rank level with you, theirs far off */
   function spawnOne(team: number, i: number, n: number) {
@@ -174,7 +196,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
   function die(e: Enemy, zone: "head" | "body", dirIn: THREE.Vector3, now: number) {
     e.alive = false; e.root.visible = false; e.flash.visible = false;
     alive[e.team]--;
-    if (e.team === 1) kills++; else alliesDown++;
+    if (e.team === 1) kills++;
     e.root.updateMatrixWorld(true);
     burst(Math.min(burstSeg, touch ? 160 : 300), now, (_k, out) => {
       out.set((Math.random() - 0.5) * 0.5, 0.1 + Math.random() * 1.6, (Math.random() - 0.5) * 0.25);
@@ -196,9 +218,13 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
 
   function pick(e: Enemy, eye: THREE.Vector3, playerAlive: boolean) {
     let best: Enemy | null = null, bd = Infinity, you = false;
+    const ordered = e.team === 0 ? sector : null;
     for (const u of list) {
       if (!u.alive || u.team === e.team) continue;
-      const d = Math.hypot(u.x - e.x, u.z - e.z) * (0.65 + Math.random() * 0.7); // loosely the nearest: they do not all pick the same one
+      const near = Math.hypot(u.x - e.x, u.z - e.z);
+      let d = near * (0.65 + Math.random() * 0.7); // loosely the nearest: they do not all pick the same one
+      // under a fire order: lean toward the ordered sector, but never pass up a much nearer threat
+      if (ordered && near >= URGENT && sectorOf(u.x, u.z) !== ordered) d *= TUNE.focusBias;
       if (d < bd) { bd = d; best = u; }
     }
     if (e.team === 1 && playerAlive && sees(e, eye)) {
@@ -210,14 +236,14 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     e.tgt = best; e.tp = you; e.reT = 1 + Math.random() * 1.6;
   }
 
-  function fire(e: Enemy, now: number, eye: THREE.Vector3, hooks: Hooks, tx: number, tz: number) {
+  function fire(e: Enemy, now: number, eye: THREE.Vector3, hooks: Hooks, tx: number, tz: number, aimed = 1) {
     e.root.updateMatrixWorld(true);
     muzzle.copy(MUZZLE);
     e.root.localToWorld(muzzle);
     const dist = Math.hypot(tx - e.x, tz - e.z);
     // one chance for everyone, whoever fires and whoever is aimed at (you included): a few percent far off, climbing as it closes
     // (low far off and rising as it closes: a firefight of a couple of minutes, not seconds)
-    const p = Math.min(0.6, (0.004 + 0.12 * Math.exp(-dist / 12)) * HIT);
+    const p = Math.min(0.6, (0.004 + 0.12 * Math.exp(-dist / 12)) * HIT * aimed);
     if (e.tp) { aimAt.copy(eye); aimAt.y -= 0.18; } else aimAt.set(tx, 1.15, tz);
     const hit = Math.random() < p;
     const dmg = Math.random() < HEADS ? DAMAGE * 2 : DAMAGE;
@@ -261,7 +287,25 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     // the standoff tightens with time, so a long fight comes to a head instead of stalling
     const hold = Math.max(14, e.stop - clock * 0.3);
     let moving = false;
-    if (!has) {
+    const order: March = e.team === 0 ? march : "free";
+    if (order === "hold") {
+      // stand fast
+    } else if (order === "follow") {
+      // each to its own place beside and behind you (the front is left clear for your rifle)
+      const i = mine.indexOf(e), a = followYaw + Math.PI + (((i * 0.618) % 1) - 0.5) * 3.8, r = 4 + 2.6 * Math.sqrt(i);
+      const gx = eye.x - Math.sin(a) * r - e.x, gz = eye.z - Math.cos(a) * r - e.z, g = Math.hypot(gx, gz);
+      if (g > 1.5) { const k = Math.min(g, e.speed * dt) / g; e.x += gx * k; e.z += gz * k; moving = true; }
+    } else if (order === "left" || order === "right") {
+      // shift across, then stand there and fire
+      const to = goals.get(e);
+      if (to) {
+        const gx = to.x - e.x, gz = to.z - e.z, g = Math.hypot(gx, gz);
+        if (g > 1) { const k = Math.min(g, e.speed * dt) / g; e.x += gx * k; e.z += gz * k; moving = true; } else goals.delete(e);
+      }
+    } else if (order === "back") {
+      // back toward your own end, still facing what they shoot at
+      if (e.z < 14) { e.z += e.speed * 0.8 * dt; moving = true; }
+    } else if (!has) {
       // nothing to shoot at: march on the other end
       e.z += (e.team === 0 ? -1 : 1) * e.speed * 0.8 * dt;
       moving = true;
@@ -270,9 +314,10 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
       e.mvT -= dt;
       if (e.mvT <= 0) { e.mv = Math.floor(Math.random() * MOVES.length); e.mvT = 1 + Math.random() * 2.5; }
       let [rho, tau] = MOVES[e.mv];
+      if (order === "attack") { rho = 1; tau *= 0.35; }
       // a pull toward the standoff band: far off it presses on, too close it gives ground, and never walks into them
-      const off = Math.max(-1, Math.min(1, (dist - hold) / 18));
-      rho = rho * 0.6 + off * 0.9;
+      const off = Math.max(-1, Math.min(1, (dist - (order === "attack" ? 12 : hold)) / 18));
+      rho = order === "attack" ? off : rho * 0.6 + off * 0.9;
       if (dist < 10) rho = Math.min(rho, -0.6);
       const m = Math.hypot(rho, tau);
       if (m > 1) { rho /= m; tau /= m; }
@@ -309,7 +354,8 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     e.fireIn -= dt;
     if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.mag = FOE_MAG; e.fireIn = 0.25 + Math.random() * 0.5; } }
     else if (e.fireIn <= 0 && has && dist < REACH) {
-      fire(e, now, eye, hooks, tx, tz);
+      const focus = e.team === 0 && sector && e.tgt && sectorOf(e.tgt.x, e.tgt.z) === sector ? TUNE.focusAim : 1;
+      fire(e, now, eye, hooks, tx, tz, TUNE.aim[order] * focus);
       e.burstLeft -= 1;
       if (limited && --e.mag <= 0) { e.reload = (FOE_RELOAD + Math.random() * 0.9) / rate; e.burstLeft = 0; }
       else if (e.burstLeft > 0) e.fireIn = (0.08 + Math.random() * 0.05) / rate;
@@ -327,7 +373,9 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
   return {
     begin(s, limitedAmmo = false) {
       cfg = s; limited = limitedAmmo;
-      spawned[0] = spawned[1] = alive[0] = alive[1] = 0; kills = alliesDown = 0;
+      march = "free"; sector = null;
+      goals.clear();
+      spawned[0] = spawned[1] = alive[0] = alive[1] = 0; kills = 0;
       ensure(Math.max(sizeOf(0), sizeOf(1)));
       reset();
       // everyone appears at once, both sides together
@@ -338,6 +386,34 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     },
     blockRay: () => null,
     clear() { reset(); crowd.draw(list); },
+    take(eye) {
+      let best: Enemy | null = null, bd = Infinity;
+      for (const e of mine) { const d = e.alive ? Math.hypot(e.x - eye.x, e.z - eye.z) : Infinity; if (d < bd) { bd = d; best = e; } }
+      if (!best) return null;
+      best.alive = false; best.root.visible = false; best.flash.visible = false;
+      alive[0]--;
+      return { x: best.x, z: best.z, hp: best.hp };
+    },
+    leave(x, z, hp) {
+      const e = mine.find((u) => !u.alive);
+      if (!e) return;
+      spawnOne(0, 0, 1);
+      e.x = x; e.z = z; e.hp = hp; e.root.position.set(x, 0, z);
+    },
+    command(m, sec, eye, yaw, moved) {
+      if (moved) {
+        goals.clear();
+        if (m === "left" || m === "right") {
+          // left and right as you look now
+          const k = m === "right" ? SHIFT : -SHIFT, dx = Math.cos(yaw) * k, dz = -Math.sin(yaw) * k;
+          for (const e of mine) if (e.alive) goals.set(e, { x: Math.max(-ARENA_X, Math.min(ARENA_X, e.x + dx)), z: Math.max(-112, Math.min(16, e.z + dz)) });
+        }
+      }
+      if (sec && sec !== sector) { from0.x = eye.x; from0.z = eye.z; from0.yaw = yaw; }
+      if (m === "follow" && march !== "follow") followYaw = yaw;
+      march = m; sector = sec;
+      for (const e of mine) if (e.alive) e.reT = Math.min(e.reT, Math.random() * 0.5); // word gets round in half a second
+    },
     alert(eye) {
       for (const e of theirs) {
         if (!e.alive || Math.hypot(eye.x - e.x, eye.z - e.z) > HEAR) continue;
@@ -378,7 +454,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
     onField: () => alive[0] + alive[1],
     kills: () => kills,
     total: () => cfg.total,
-    mates: () => sizeOf(0) - alliesDown,
+    mates: () => alive[0],
     matesOf: () => sizeOf(0),
     dispose() {
       for (const e of list) scene.remove(e.flash);
