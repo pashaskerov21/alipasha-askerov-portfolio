@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import Link from "next/link";
 import { createRange, type Game as GameId, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
-import { AIMS, ALIVES, COUNTS, PLAYER_HP, aimById, type Aim } from "./battle";
+import { AIMS, ALIVES, COUNTS, WAR_SIZES, PLAYER_HP, WAR_HP, aimById, type Aim } from "./battle";
 import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
 import s from "./range.module.css";
 
@@ -193,7 +193,7 @@ function Game({ touch }: { touch: boolean }) {
   const eng = useRef<RangeEngine | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [load, setLoad] = useState(0);
-  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, crouch: false });
+  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, crouch: false, mates: -1, spec: false });
   const [hits, setHits] = useState<Hit[]>([]);
   const [count, setCount] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -209,6 +209,9 @@ function Game({ touch }: { touch: boolean }) {
   // the battleground tab: 1 vs N, how many are on the field at once, how well they shoot
   const [game, setGame] = useState<GameId>("range");
   const [bCount, setBCount] = useState<number>(50);
+  const [bMode, setBMode] = useState<"solo" | "war">("solo");
+  const [bMine, setBMine] = useState<number>(30);
+  const [bFoes, setBFoes] = useState<number>(30);
   const [bAlive, setBAlive] = useState<number>(12);
   const [bAim, setBAim] = useState<Aim>("veteran");
   const [sheet, setSheet] = useState(false); // the settings menu on a phone
@@ -243,8 +246,8 @@ function Game({ touch }: { touch: boolean }) {
 
   // the armory's choices go to the engine as they change
   useEffect(() => {
-    eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode, game, battle: { total: bCount, alive: bAlive, aim: bAim } });
-  }, [weapon, optic, secs, mode, ammoMode, game, bCount, bAlive, bAim]);
+    eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode, game, battle: { total: bMode === "war" ? bFoes : bCount, mine: bMine, alive: bAlive, aim: bAim, war: bMode === "war" } });
+  }, [weapon, optic, secs, mode, ammoMode, game, bCount, bMode, bMine, bFoes, bAlive, bAim]);
   // on a phone: how fast a thumb turns the view, kept between visits
   const [sens, setSens] = useState(readSens);
   useEffect(() => {
@@ -267,8 +270,9 @@ function Game({ touch }: { touch: boolean }) {
   const battle = game === "battle";
   const clearRound = !battle && secs < 0, infinite = ammoMode === "infinite";
   const aimNow = aimById(bAim);
+  const maxHp = bMode === "war" ? WAR_HP : PLAYER_HP;
   const setupLine = battle
-    ? `${w.name} · 1 vs ${bCount} · ${aimNow.label}${infinite ? " · ∞" : ""}`
+    ? `${w.name} · ${bMode === "war" ? `${bMine} vs ${bFoes}` : `1 vs ${bCount} · ${aimNow.label}`}${infinite ? " · ∞" : ""}`
     : `${w.name} · ${md.label} · ${secs > 0 ? secs + "s" : clearRound ? "fun" : "free play"}${infinite ? " · ∞" : ""}`;
   const ammoRow = (
     <div className={s.opt}>
@@ -285,24 +289,48 @@ function Game({ touch }: { touch: boolean }) {
     <>
       <div className={s.opt}>
         <span>Mode</span>
-        <div><button type="button" aria-pressed>1 vs {bCount}</button></div>
-        <p>You: {PLAYER_HP} health · each foe: 10 · your round drops a foe, theirs takes 5 from you · every hit gives some health back</p>
+        <div>
+          <button type="button" aria-pressed={bMode === "solo"} onClick={() => setBMode("solo")}>1 vs {bCount}</button>
+          <button type="button" aria-pressed={bMode === "war"} onClick={() => setBMode("war")}>Team battle</button>
+        </div>
+        <p>{bMode === "war"
+          ? `Open ground, no cover: your side against theirs, you one of ${bMine}, against ${bFoes}. Your side has 10 health and drops to one round, you too; theirs has 20, so a body shot takes two and a head shot one. All appear together, far apart. Fall, and you watch.`
+          : `You: ${PLAYER_HP} health · each foe: 10 · your round drops a foe, theirs takes 5 from you · every hit gives some health back`}</p>
       </div>
-      <div className={s.opt}>
-        <span>Foes</span>
-        <div>{COUNTS.map((n) => <button key={n} type="button" aria-pressed={bCount === n} onClick={() => setBCount(n)}>{n}</button>)}</div>
-        <p>How many come for you in all</p>
-      </div>
-      <div className={s.opt}>
-        <span>At once</span>
-        <div>{ALIVES.map((n) => <button key={n} type="button" aria-pressed={bAlive === n} onClick={() => setBAlive(n)}>{n}</button>)}</div>
-        <p>On the field together; more step out as they fall</p>
-      </div>
-      <div className={s.opt}>
-        <span>Their aim</span>
-        <div>{AIMS.map((a) => <button key={a.id} type="button" aria-pressed={bAim === a.id} onClick={() => setBAim(a.id)}>{a.label}</button>)}</div>
-        <p>{aimNow.note}</p>
-      </div>
+      {bMode === "war" ? (
+        <>
+          <div className={s.opt}>
+            <span>Your side</span>
+            <div>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bMine === n} onClick={() => setBMine(n)}>{n}</button>)}</div>
+            <p>Soldiers on your side, you one of them</p>
+          </div>
+          <div className={s.opt}>
+            <span>Foes</span>
+            <div>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bFoes === n} onClick={() => setBFoes(n)}>{n}</button>)}</div>
+            <p>{bMine} vs {bFoes}. Theirs take two rounds, a head shot one. Over 100 soldiers in all can slow a weak machine.</p>
+          </div>
+        </>
+      ) : (
+        <div className={s.opt}>
+          <span>Foes</span>
+          <div>{COUNTS.map((n) => <button key={n} type="button" aria-pressed={bCount === n} onClick={() => setBCount(n)}>{n}</button>)}</div>
+          <p>How many come for you in all</p>
+        </div>
+      )}
+      {bMode !== "war" && (
+        <>
+          <div className={s.opt}>
+            <span>At once</span>
+            <div>{ALIVES.map((n) => <button key={n} type="button" aria-pressed={bAlive === n} onClick={() => setBAlive(n)}>{n}</button>)}</div>
+            <p>On the field together; more step out as they fall</p>
+          </div>
+          <div className={s.opt}>
+            <span>Their aim</span>
+            <div>{AIMS.map((a) => <button key={a.id} type="button" aria-pressed={bAim === a.id} onClick={() => setBAim(a.id)}>{a.label}</button>)}</div>
+            <p>{aimNow.note}</p>
+          </div>
+        </>
+      )}
       {ammoRow}
       {sensRow}
     </>
@@ -371,16 +399,28 @@ function Game({ touch }: { touch: boolean }) {
           <div><dt>Shots</dt><dd>{hud.shots}</dd></div>
           {clearRound && <div><dt>Left</dt><dd>{hud.left}</dd></div>}
           {battle && <div data-head=""><dt>Foes</dt><dd>{hud.foes}</dd></div>}
+          {hud.mates >= 0 && <div><dt>Your side</dt><dd>{hud.mates + (hud.spec ? 0 : 1)}</dd></div>}
         </dl>
-        {battle && (
+        {hud.mates >= 0 && (() => {
+          const mine = hud.mates + (hud.spec ? 0 : 1);
+          return (
+            <div className={s.sides} aria-label="The two sides">
+              <span>Yours <b>{mine}</b></span>
+              <div><i style={{ transform: `scaleX(${mine / Math.max(1, mine + hud.foes)})` }} /></div>
+              <span><b>{hud.foes}</b> Theirs</span>
+            </div>
+          );
+        })()}
+        {hud.spec && <div className={s.spec}><b>You fell</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, mouse to look"} · {hud.mates} of yours left</span></div>}
+        {battle && !hud.spec && (
           <>
-            <div className={s.health} data-low={hud.hp <= 30 ? "" : undefined}>
-              <div className={s.healthTop}><span>Health</span><em>/ {PLAYER_HP}</em></div>
+            <div className={s.health} data-low={hud.hp <= maxHp * 0.3 ? "" : undefined}>
+              <div className={s.healthTop}><span>Health</span><em>/ {maxHp}</em></div>
               <b>{hud.hp}</b>
-              <div className={s.healthBar}><i style={{ transform: `scaleX(${Math.max(0, hud.hp) / PLAYER_HP})` }} /></div>
+              <div className={s.healthBar}><i style={{ transform: `scaleX(${Math.max(0, hud.hp) / maxHp})` }} /></div>
             </div>
             {hud.hurt > 0 && <div key={hud.hurt} className={s.hurt}><i style={{ "--a": `${hud.hurtDir}rad` } as CSSProperties} /></div>}
-            {hud.hp <= 30 && hud.hp > 0 && <div className={s.dying} />}
+            {hud.hp <= maxHp * 0.3 && hud.hp > 0 && <div className={s.dying} />}
           </>
         )}
         <div className={s.ammo} data-low={!hud.infinite && hud.ammo <= 5 ? "" : undefined}>
@@ -423,9 +463,11 @@ function Game({ touch }: { touch: boolean }) {
               <button type="button" role="tab" aria-selected={battle} onClick={() => setGame("battle")}>Battleground</button>
             </div>
             <p className={s.kicker}>{battle ? "Battleground" : "Range"}</p>
-            <h1 className={s.title}>{battle ? <>1 vs {bCount}.</> : <>Steel at 8 to {md.reach} m.</>}</h1>
+            <h1 className={s.title}>{battle ? (bMode === "war" ? <>{bMine} vs {bFoes}.</> : <>1 vs {bCount}.</>) : <>Steel at 8 to {md.reach} m.</>}</h1>
             <p className={s.lede}>
-              {battle
+              {battle && bMode === "war"
+                ? `An empty arena. Two sides, ${bMine} and ${bFoes}, appear at once, far apart, you one of yours, your soldiers drop to one round, theirs take two (a head shot, one). Nobody takes cover; every soldier shoots the nearest of the other side. Fall, and you fly the arena and watch your side finish it.`
+                : battle
                 ? `The foes run out of the far end and shoot back, and they do not stop. You have ${PLAYER_HP} health, each of them 10, your round drops a foe, theirs takes 5 from you. Strafe, and crouch (Ctrl) behind the low walls; every hit you land gives some health back.`
                 : "A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier."}
             </p>
@@ -510,7 +552,7 @@ function Game({ touch }: { touch: boolean }) {
       {phase === "paused" && (
         <div className={s.modal}>
           <p className={s.kicker}>Paused</p>
-          <h2 className={s.title}>{battle ? hud.hp + " health · " + hud.foes + " left" : secs > 0 ? clock(hud.time) + " left" : clearRound ? clock(hud.time) + " · " + hud.left + " left" : "Free play"}</h2>
+          <h2 className={s.title}>{battle ? (hud.spec ? "Watching · " : hud.hp + " health · ") + hud.foes + " left" : secs > 0 ? clock(hud.time) + " left" : clearRound ? clock(hud.time) + " · " + hud.left + " left" : "Free play"}</h2>
           {sensRow && <div className={s.pauseSens}>{sensRow}</div>}
           <div className={s.actions}>
             <button type="button" className={s.start} onClick={resume}>Resume <span>→</span></button>
@@ -529,6 +571,7 @@ function Game({ touch }: { touch: boolean }) {
             {result.battle ? (
               <>
                 <div><dt>Foes down</dt><dd>{result.battle.kills}<i>of {result.battle.total}</i></dd></div>
+                {result.battle.war && <div><dt>Your side</dt><dd>{result.battle.war.mates + (result.battle.war.fell ? 0 : 1)}<i>of {result.battle.war.of + 1}{result.battle.war.fell ? " · you fell" : ""}</i></dd></div>}
                 <div><dt>Health left</dt><dd>{result.battle.hp}<i>{result.battle.taken} rounds hit you</i></dd></div>
                 <div><dt>Time</dt><dd>{clock(result.time)}</dd></div>
               </>

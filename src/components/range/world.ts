@@ -89,20 +89,26 @@ export function buildWorld(phone: boolean) {
       prev = [x, h, z];
     }
   }
-  // overhead baffles near the line
-  for (const z of [-5, -14, -26]) {
-    const x = sideX(z), y = 5.2;
-    seg([-x, y, z], [x, y, z]);
-    seg([-x, y - 0.9, z], [x, y - 0.9, z]);
-    for (let k = -x; k <= x; k += 2) seg([k, y, z], [k, y - 0.9, z]);
-  }
-  // the booth around the shooter
-  seg([-1.5, 0, -0.9], [-1.5, 2.7, -0.9]); seg([1.5, 0, -0.9], [1.5, 2.7, -0.9]); seg([-1.5, 2.7, -0.9], [1.5, 2.7, -0.9]);
+  const lineMat = keep(new THREE.LineBasicMaterial({ color: BONE, transparent: true, opacity: 0.22 }));
   const lines = new THREE.LineSegments(
     keep(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(L, 3))),
-    keep(new THREE.LineBasicMaterial({ color: BONE, transparent: true, opacity: 0.22 })),
+    lineMat,
   );
   scene.add(lines);
+  // overhead baffles near the line, and the booth around the shooter: the range's own furniture (a team battle clears it)
+  const L2: number[] = [];
+  const seg2 = (a: number[], b: number[]) => L2.push(...a, ...b);
+  for (const z of [-5, -14, -26]) {
+    const x = sideX(z), y = 5.2;
+    seg2([-x, y, z], [x, y, z]);
+    seg2([-x, y - 0.9, z], [x, y - 0.9, z]);
+    for (let k = -x; k <= x; k += 2) seg2([k, y, z], [k, y - 0.9, z]);
+  }
+  seg2([-1.5, 0, -0.9], [-1.5, 2.7, -0.9]); seg2([1.5, 0, -0.9], [1.5, 2.7, -0.9]); seg2([-1.5, 2.7, -0.9], [1.5, 2.7, -0.9]);
+  const overhead = new THREE.LineSegments(keep(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(L2, 3))), lineMat);
+  scene.add(overhead);
+  /** everything that belongs to the range alone: overhead baffles, booth, bench, distance marks and boards */
+  const furniture: THREE.Object3D[] = [overhead];
 
   // the bench in front of the shooter
   const bench = new THREE.Mesh(keep(new THREE.BoxGeometry(BENCH.halfW * 2, 0.08, BENCH.z1 - BENCH.z0)), keep(new THREE.MeshBasicMaterial({ color: 0x161614 })));
@@ -119,6 +125,7 @@ export function buildWorld(phone: boolean) {
     const line = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, 0.06).rotateX(-Math.PI / 2)), markMat);
     line.position.set(0, 0.01, -d);
     scene.add(line);
+    furniture.push(line);
     const tex = keep(label(`${d} M`));
     for (const s of [-1, 1]) {
       const board = new THREE.Mesh(keep(new THREE.PlaneGeometry(1.6 + d * 0.012, (1.6 + d * 0.012) * 0.375)), keep(new THREE.MeshBasicMaterial({ map: tex, transparent: true })));
@@ -126,6 +133,7 @@ export function buildWorld(phone: boolean) {
       board.position.set(x, 0.9 + d * 0.01, -d);
       board.lookAt(0, 1.6, 0);
       scene.add(board);
+      furniture.push(board);
     }
   }
 
@@ -190,6 +198,10 @@ export function buildWorld(phone: boolean) {
     berm,
     /** the firing bench and its outline (the battleground takes it away: a wall stands there instead) */
     bench: [bench, benchEdge] as THREE.Object3D[],
+    /** the range's furniture (overhead baffles, booth, distance marks and boards): a team battle takes it all away */
+    furniture,
+    /** the side baffles along the fan: the 1-vs-N battleground keeps them (its foes run between them), a team battle takes them away */
+    baffles: lines,
     /** per frame: the camera for the floor's fade, the time for the dust */
     update(t: number, cam: THREE.Camera, scale: number) {
       floorU.uCam.value.copy(cam.position);

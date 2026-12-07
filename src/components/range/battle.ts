@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { sideX } from "./world";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /**
  * Battleground: the foes. A pool of soldiers runs out of the far end of the range at the shooter and fires back.
@@ -11,13 +12,15 @@ import { sideX } from "./world";
 
 export type Aim = "rookie" | "veteran" | "elite";
 /** 1 vs `total`; `alive` is how many are on the field at once; `aim` how well they shoot */
-export type BattleSetup = { total: number; alive: number; aim: Aim };
+export type BattleSetup = { total: number; alive: number; aim: Aim; /** a team battle: `total` a side, you one of yours */ war?: boolean; /** a team battle: your side's size, you one of it (`total` is theirs) */ mine?: number };
 
 export const PLAYER_HP = 100;
 export const ENEMY_HP = 10;
 export const DAMAGE = 10;
 /** what a foe's round takes off you */
 export const PLAYER_HIT = 5;
+/** a team battle: everyone, you too, has this much health and a round takes DAMAGE */
+export const WAR_HP = 10;
 /** health back for a foe dropped: a body shot, a head shot */
 export const HEAL_BODY = 4;
 export const HEAL_HEAD = 8;
@@ -37,6 +40,8 @@ const WALLS = [
 const BLOCKERS = WALLS;
 export const COUNTS = [25, 50, 75] as const;
 export const ALIVES = [8, 12, 18] as const;
+/** team battle: each side's size (you one of yours) */
+export const WAR_SIZES = [10, 20, 30, 40, 50, 60, 70] as const;
 /**
  * How the foes fight. `hit` scales the chance that a round aimed at you lands, `rate` how soon they fire again,
  * `speed` how fast they run, `rush` the share that charge you down to a few metres.
@@ -49,10 +54,10 @@ export const AIMS: { id: Aim; label: string; note: string; hit: number; rate: nu
 export const aimById = (id: Aim) => AIMS.find((a) => a.id === id)!;
 
 /** the steel's burst of particles (from the targets): the foes break up the same way */
-type Burst = (count: number, now: number, place: (i: number, out: THREE.Vector3) => number, push: (start: THREE.Vector3, out: THREE.Vector3) => void) => void;
+export type Burst = (count: number, now: number, place: (i: number, out: THREE.Vector3) => number, push: (start: THREE.Vector3, out: THREE.Vector3) => void) => void;
 export type Hooks = {
   /** a foe fired from `dist` metres away */
-  shot: (dist: number) => void;
+  shot: (dist: number, ally?: boolean) => void;
   /** a round landed on the shooter: `dmg` of health, fired from `from` */
   hurt: (dmg: number, from: THREE.Vector3) => void;
   /** a round went past close by */
@@ -81,6 +86,10 @@ export type Enemy = {
   fireIn: number; burstLeft: number; flashT: number; kick: number;
   /** rounds left in its magazine, and the seconds left of the reload it is in (0: not reloading) */
   mag: number; reload: number;
+  /** the team battle: which side (0 yours, 1 theirs), who it is shooting at, and when it looks again */
+  team: number; tgt: Enemy | null; tp: boolean; reT: number;
+  /** its way of moving for now (an index into the team battle's list) and the seconds left of it */
+  mv: number; mvT: number;
 };
 
 const POOL = 24; // the most that can stand at once (more than the largest of ALIVES)
@@ -104,66 +113,142 @@ function flashTexture() {
   return t;
 }
 
-export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, burstSeg: number) {
+type Palette = { armor: number; plate: number; gear: number; accent: number };
+const PALETTE: Palette[] = [
+  // team 0, your side: slate armour, bone accents
+  { armor: 0x28343a, plate: 0x3d4f58, gear: 0x151b1e, accent: 0xe8e6e1 },
+  // team 1, theirs: charcoal armour, signal-red accents
+  { armor: 0x1d1d1a, plate: 0x30302b, gear: 0x10100e, accent: 0xff3b24 },
+];
+
+/**
+ * One soldier's body as four merged pieces (head, torso, a leg, the arms and rifle): all the plates, pouches, pads and
+ * straps are in the geometry, coloured per vertex, so the detail costs vertices and not draw calls.
+ */
+function soldierGeometry(p: Palette) {
+  /** a box (w, h, d) centred at (x, y, z), tipped by rx, in colour `c` */
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number, rx = 0) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (rx) g.rotateX(rx);
+    return paint(g.translate(x, y, z), c);
+  };
+  const paint = (g0: THREE.BufferGeometry, c: number) => {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    g.deleteAttribute("uv"); g.deleteAttribute("normal");
+    const col = new THREE.Color(c), n = g.attributes.position.count, arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+    g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
+    return g;
+  };
+  const merge = (list: THREE.BufferGeometry[], dy = 0) => { const g = mergeGeometries(list)!; return dy ? g.translate(0, dy, 0) : g; };
+  const { armor, plate, gear, accent } = p;
+
+  // a leg, from the hip down: thigh, knee pad, shin, boot
+  const leg = merge([
+    box(0.16, 0.44, 0.18, 0, -0.22, 0, armor),
+    box(0.14, 0.1, 0.07, 0, -0.45, 0.1, plate),
+    box(0.13, 0.3, 0.15, 0, -0.62, 0, armor),
+    box(0.15, 0.1, 0.28, 0, -0.79, 0.05, gear),
+  ]);
+  // the torso (about its centre, y 1.14): vest and front plate, belly, belt, pouches, shoulder pads, neck, pack and aerial, the chest light
+  const torso = merge([
+    box(0.5, 0.46, 0.3, 0, 1.2, 0, armor),
+    box(0.36, 0.34, 0.05, 0, 1.22, 0.16, plate),
+    box(0.4, 0.18, 0.26, 0, 0.93, 0, armor),
+    box(0.44, 0.06, 0.28, 0, 0.84, 0, gear),
+    box(0.09, 0.11, 0.06, -0.15, 0.9, 0.16, gear), box(0.09, 0.11, 0.06, 0.15, 0.9, 0.16, gear), box(0.1, 0.07, 0.05, 0, 0.9, 0.15, plate),
+    box(0.15, 0.09, 0.22, -0.31, 1.42, 0, plate), box(0.15, 0.09, 0.22, 0.31, 1.42, 0, plate),
+    box(0.05, 0.02, 0.2, -0.31, 1.47, 0, accent), box(0.05, 0.02, 0.2, 0.31, 1.47, 0, accent),
+    box(0.09, 0.08, 0.09, 0, 1.46, 0, gear),
+    box(0.36, 0.44, 0.16, 0, 1.15, -0.23, gear), box(0.015, 0.3, 0.015, 0.12, 1.5, -0.25, gear),
+    box(0.2, 0.035, 0.02, 0, 1.3, 0.19, accent),
+  ], -1.14);
+  // the head: face, helmet with a brim and a mount, the visor
+  const helmet = new THREE.IcosahedronGeometry(0.15, 1).scale(1, 0.85, 1.1).translate(0, 1.66, -0.005);
+  const head = merge([
+    paint(new THREE.IcosahedronGeometry(0.115, 1).translate(0, 1.6, 0.01), gear),
+    paint(helmet, armor),
+    box(0.22, 0.03, 0.08, 0, 1.72, 0.1, plate),
+    box(0.07, 0.05, 0.06, 0, 1.76, 0.13, gear),
+    box(0.2, 0.05, 0.04, 0, 1.6, 0.115, accent),
+    box(0.1, 0.07, 0.06, 0, 1.53, 0.09, gear),
+  ]);
+  // the arms and the rifle, about the shoulder (0, 1.2, 0.12): both arms, hands, receiver, barrel, handguard, stock, magazine, optic
+  const aim = merge([
+    box(0.1, 0.1, 0.26, 0.2, -0.02, 0.08, armor), box(0.09, 0.09, 0.24, 0.16, 0, 0.3, armor), box(0.08, 0.08, 0.08, 0.09, 0, 0.43, gear),
+    box(0.1, 0.1, 0.26, -0.2, -0.03, 0.1, armor), box(0.09, 0.09, 0.3, -0.12, -0.03, 0.36, armor), box(0.08, 0.08, 0.08, 0, -0.03, 0.54, gear),
+    box(0.07, 0.11, 0.42, 0.06, 0, 0.3, gear), box(0.03, 0.03, 0.4, 0.06, 0.015, 0.68, gear), box(0.08, 0.08, 0.26, 0.06, -0.005, 0.52, plate),
+    box(0.06, 0.11, 0.22, 0.06, -0.015, 0.02, gear), box(0.06, 0.2, 0.08, 0.06, -0.14, 0.3, gear, 0.25),
+    box(0.05, 0.07, 0.12, 0.06, 0.09, 0.32, gear), box(0.02, 0.02, 0.02, 0.06, 0.1, 0.39, accent),
+    box(0.05, 0.05, 0.07, 0.06, 0.015, 0.9, gear),
+  ], 0);
+  return { leg, torso, head, aim };
+}
+
+/** the soldiers' drawing, shared by the 1-vs-N battleground and the team battle: team 1 is red, team 0 (your side) is bone */
+export function createKit(scene: THREE.Scene) {
   const flashTex = flashTexture();
-  // a soldier in the range's own drawing style: dark flat solids, light edges, a red visor and chest light
+  // solid colour for the cover walls, and the soldiers' own: vertex-coloured plates, light edges
   const fillMat = new THREE.MeshBasicMaterial({ color: 0x1b1b18 });
   const edgeMat = new THREE.LineBasicMaterial({ color: 0xe8e6e1, transparent: true, opacity: 0.8 });
   const redMat = new THREE.MeshBasicMaterial({ color: 0xff3b24 });
+  const bodyMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const bodyEdge = new THREE.LineBasicMaterial({ color: 0xe8e6e1, transparent: true, opacity: 0.5 });
   const flashMat = new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
-  const geos = {
-    leg: new THREE.BoxGeometry(0.15, 0.82, 0.17),
-    torso: new THREE.BoxGeometry(0.46, 0.58, 0.27),
-    pack: new THREE.BoxGeometry(0.34, 0.44, 0.14),
-    arm: new THREE.BoxGeometry(0.1, 0.1, 0.5),
-    rifle: new THREE.BoxGeometry(0.07, 0.1, 0.86),
-    mag: new THREE.BoxGeometry(0.06, 0.2, 0.08),
-    head: new THREE.IcosahedronGeometry(0.14, 1),
-    visor: new THREE.BoxGeometry(0.2, 0.045, 0.03),
-    chest: new THREE.BoxGeometry(0.22, 0.05, 0.02),
-  };
+  const sets = PALETTE.map((p) => {
+    const g = soldierGeometry(p);
+    return { ...g, edges: { leg: new THREE.EdgesGeometry(g.leg, 28), torso: new THREE.EdgesGeometry(g.torso, 28), head: new THREE.EdgesGeometry(g.head, 28), aim: new THREE.EdgesGeometry(g.aim, 28) } };
+  });
   const edges = new Map<THREE.BufferGeometry, THREE.EdgesGeometry>();
   const edgesOf = (g: THREE.BufferGeometry) => { let e = edges.get(g); if (!e) { e = new THREE.EdgesGeometry(g, 25); edges.set(g, e); } return e; };
-  const solid = (geo: THREE.BufferGeometry, parent: THREE.Object3D, x: number, y: number, z: number, mat: THREE.Material = fillMat, outline = true) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    if (outline) m.add(new THREE.LineSegments(edgesOf(geo), edgeMat));
+  /** a vertex-coloured mesh with its outline */
+  const piece = (geo: THREE.BufferGeometry, edge: THREE.BufferGeometry, parent: THREE.Object3D, y = 0) => {
+    const m = new THREE.Mesh(geo, bodyMat);
+    m.position.y = y;
+    m.add(new THREE.LineSegments(edge, bodyEdge));
     parent.add(m);
     return m;
   };
 
-  function makeSoldier(): Enemy {
+  function makeSoldier(team = 1): Enemy {
+    const set = sets[team === 0 ? 0 : 1];
     const root = new THREE.Group();
     root.visible = false;
     // legs hang from the hips, so they can swing
     const legL = new THREE.Group(), legR = new THREE.Group();
     legL.position.set(-0.11, 0.84, 0); legR.position.set(0.11, 0.84, 0);
     root.add(legL, legR);
-    const legMeshL = solid(geos.leg, legL, 0, -0.41, 0), legMeshR = solid(geos.leg, legR, 0, -0.41, 0);
-    const torso = solid(geos.torso, root, 0, 1.14, 0);
-    solid(geos.pack, root, 0, 1.12, -0.2);
-    solid(geos.chest, torso, 0, 0.1, 0.14, redMat, false);
-    const head = solid(geos.head, root, 0, 1.6, 0.01);
-    solid(geos.visor, head, 0, 0.01, 0.12, redMat, false);
+    const legMeshL = piece(set.leg, set.edges.leg, legL), legMeshR = piece(set.leg, set.edges.leg, legR);
+    const torso = piece(set.torso, set.edges.torso, root, 1.14);
+    const head = piece(set.head, set.edges.head, root);
     // the arms and the rifle, levelled at the shooter
     const aimG = new THREE.Group();
     aimG.position.set(0, 1.2, 0.12);
     root.add(aimG);
-    solid(geos.arm, aimG, 0.2, 0, 0.2);
-    solid(geos.arm, aimG, -0.12, -0.03, 0.3);
-    solid(geos.rifle, aimG, 0.06, 0, 0.42);
-    solid(geos.mag, aimG, 0.06, -0.14, 0.3);
+    piece(set.aim, set.edges.aim, aimG);
     const flash = new THREE.Sprite(flashMat);
     flash.position.copy(MUZZLE).add(new THREE.Vector3(0, 0, 0.06));
     flash.visible = false;
     root.add(flash);
     scene.add(root);
     const hits = [head, torso, legMeshL, legMeshR];
-    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0, mag: FOE_MAG, reload: 0 };
+    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0, mag: FOE_MAG, reload: 0, team, tgt: null, tp: false, reT: 0, mv: 8, mvT: 0 };
     head.userData = { enemy: e, zone: "head" };
     for (const m of hits) if (m !== head) m.userData = { enemy: e, zone: "body" };
     return e;
   }
+  const dispose = () => {
+    edges.forEach((g) => g.dispose());
+    for (const s of sets) { [s.leg, s.torso, s.head, s.aim, ...Object.values(s.edges)].forEach((g) => g.dispose()); }
+    [fillMat, edgeMat, redMat, bodyMat, bodyEdge, flashMat, flashTex].forEach((d) => d.dispose());
+  };
+  return { fillMat, edgeMat, redMat, flashMat, edgesOf, makeSoldier, dispose };
+}
+
+export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, burstSeg: number) {
+  const kit = createKit(scene);
+  const { fillMat, edgeMat, redMat, edgesOf } = kit;
+  const makeSoldier = () => kit.makeSoldier(1);
   const list: Enemy[] = Array.from({ length: POOL }, makeSoldier);
 
   // the low walls: shown only in a battleground round
@@ -415,14 +500,29 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
     onField: () => alive,
     kills: () => kills,
     total: () => cfg.total,
+    mates: () => 0,
+    matesOf: () => 0,
     dispose() {
       for (const e of list) scene.remove(e.root);
       for (const t of tracers) scene.remove(t.l);
       scene.remove(cover);
       wallGeos.forEach((g) => g.dispose());
-      edges.forEach((g) => g.dispose());
-      Object.values(geos).forEach((g) => g.dispose());
-      [tracerGeo, fillMat, edgeMat, redMat, flashMat, tracerMat, flashTex].forEach((d) => d.dispose());
+      kit.dispose();
+      [tracerGeo, tracerMat].forEach((d) => d.dispose());
     },
   };
 }
+
+/** what the engine needs of a fight: the 1-vs-N battleground and the team battle both have it */
+export type Fight = {
+  begin(s: BattleSetup, limitedAmmo?: boolean): void;
+  blockRay(o: THREE.Vector3, d: THREE.Vector3, max: number): number | null;
+  clear(): void;
+  update(dt: number, now: number, eye: THREE.Vector3, hooks: Hooks, moving?: number, playerAlive?: boolean): void;
+  live(): THREE.Object3D[];
+  damage(e: Enemy, zone: "head" | "body", dirIn: THREE.Vector3, now: number): boolean;
+  left(): number; onField(): number; kills(): number; total(): number;
+  /** your side still standing (not counting you): on the field and yet to come, and the side's size */
+  mates(): number; matesOf(): number;
+  dispose(): void;
+};

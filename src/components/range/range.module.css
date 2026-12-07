@@ -406,3 +406,18 @@
 .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgb(232 230 225 / 0.28); border: 1px solid rgb(232 230 225 / 0.6); }
 /* the health bar then sits right of the stick */
 .root[data-touch] .health { left: calc(max(18px, env(safe-area-inset-left)) + 124px); }
+
+/* a team battle, fallen: a banner at the foot of the view while you fly */
+.spec { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; padding: 12px 20px; border: 1px solid rgb(255 77 0 / 0.5); background: rgb(14 14 12 / 0.6); pointer-events: none; text-align: center; }
+.spec b { font: 600 22px/1 var(--font-display), sans-serif; letter-spacing: 0.04em; text-transform: uppercase; color: var(--signal); }
+.spec span { font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.root[data-touch] .spec { bottom: auto; top: 96px; padding: 8px 14px; }
+.root[data-touch] .spec b { font-size: 16px; }
+
+/* a team battle: how the two sides stand, a bar across the top */
+.sides { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: min(420px, 60vw); display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; pointer-events: none; }
+.sides span { font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.sides b { font: 600 16px/1 var(--font-display), sans-serif; color: var(--fg); margin: 0 4px; font-variant-numeric: tabular-nums; }
+.sides div { height: 4px; background: #ff3b24; overflow: hidden; }
+.sides i { display: block; height: 100%; background: var(--fg); transform-origin: left; transition: transform 0.3s ease-out; }
+.root[data-touch] .sides { top: 52px; width: min(300px, 44vw); }

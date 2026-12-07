@@ -222,6 +222,8 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
       for (const tg of list) { tg.body.scale.set(pw / BODY_W, ph / BODY_H, 1); tg.body.position.y = POST + ph / 2; }
     },
     /** everything lies down (the round ended) */
+    /** the plates' stands and plates: shown on the range, gone from an empty arena */
+    show(on: boolean) { for (const t of list) t.root.visible = on; },
     drop() { for (const t of list) if (t.state === "rising" || t.state === "up") { t.state = "falling"; t.t = 0; } },
     reset() { for (const t of list) { t.state = "down"; t.t = 0; t.move = null; place(t, 0); t.pivot.rotation.x = DOWN; t.body.visible = true; t.head.visible = !poster; } },
     /** advance the plates; `onEscape` is told when one lies back down unhit */
