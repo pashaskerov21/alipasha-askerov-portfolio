@@ -185,6 +185,9 @@ export function createTargets(scene: THREE.Scene, phone: boolean) {
   return {
     list,
     fx: fx.u,
+    /** the pool of particle bursts, for anything else that breaks up (the battleground's foes) */
+    burst: fx.emit,
+    burstSeg: fx.SEG,
     /** plates that can be hit right now */
     live: () => list.filter((t) => t.state === "rising" || t.state === "up").flatMap((t) => (poster ? [t.body] : [t.head, t.body])),
     up: () => list.filter((t) => t.state === "rising" || t.state === "up").length,

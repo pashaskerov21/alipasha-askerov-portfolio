@@ -188,6 +188,8 @@ export function buildWorld(phone: boolean) {
     scene,
     floor,
     berm,
+    /** the firing bench and its outline (the battleground takes it away: a wall stands there instead) */
+    bench: [bench, benchEdge] as THREE.Object3D[],
     /** per frame: the camera for the floor's fade, the time for the dust */
     update(t: number, cam: THREE.Camera, scale: number) {
       floorU.uCam.value.copy(cam.position);

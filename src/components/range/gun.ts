@@ -155,16 +155,24 @@ export async function loadCloud(
   /** meshes whose names match are the rifle's own scope: its line of sight is found from them */
   scopeMeshes?: RegExp,
 ): Promise<Cloud> {
-  const gltf = await new GLTFLoader().loadAsync(url, (e) => e.total && onProgress?.(e.loaded / e.total));
+  // progress: the download is the first 45 %, then the model is read mesh by mesh (to 80 %), sampled and framed.
+  // Each stage gives the page a frame to paint, or the bar would sit at 0 while the work blocks the thread.
+  const tick = async (p: number) => {
+    onProgress?.(p);
+    await new Promise<void>((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); r(); }); });
+  };
+  const gltf = await new GLTFLoader().loadAsync(url, (e) => e.total && onProgress?.(0.45 * (e.loaded / e.total)));
+  await tick(0.45);
   const root = gltf.scene;
   root.updateMatrixWorld(true);
 
   const s = soup();
   const v = new THREE.Vector3();
   const pieces: { world: Float32Array; index: ArrayLike<number> | null; vpart: Uint8Array; uv: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined; groups: THREE.BufferGeometry["groups"]; name: string; mat: THREE.Material | THREE.Material[] }[] = [];
-  root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  let done = 0;
+  for (const m of meshes) {
     const g = m.geometry;
     const count = g.attributes.position.count;
     const sk = (m as THREE.SkinnedMesh).isSkinnedMesh ? (m as THREE.SkinnedMesh) : null;
@@ -201,10 +209,13 @@ export async function loadCloud(
       const [tone, warm] = toneOf(c.copy(base));
       addMesh(s, world, g.index?.array ?? null, vpart, tone, warm);
     }
-  });
+    await tick(0.45 + 0.35 * (++done / meshes.length));
+  }
   root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
 
+  await tick(0.85);
   const raw = sample(s, n);
+  await tick(0.93);
   const { part, tone, warm, edge } = raw;
 
   // canonical frame: the longest extent is the length, the next the height
@@ -308,7 +319,10 @@ export async function loadCloud(
  * The real rifle: the model's own surfaces, lit, in the cloud's frame. The bolt, the magazine, its
  * rounds and the catch move with the same uniforms as the points, so a reload plays the same.
  */
-export function solidRifle(parts: SolidPart[], u: GunUniforms) {
+/** a barrel that heats up with sustained fire: 0 cold … 1 glowing; the zone is the muzzle's z and the bore's height (x, y) */
+export type Heat = { uHeat: { value: number }; uHeatZone: { value: THREE.Vector2 } };
+
+export function solidRifle(parts: SolidPart[], u: GunUniforms, heat: Heat) {
   const group = new THREE.Group();
   const mats: THREE.Material[] = [];
   const patch = (m: THREE.Material) => {
@@ -317,8 +331,20 @@ export function solidRifle(parts: SolidPart[], u: GunUniforms) {
     if (st.isMeshStandardMaterial) { st.metalness = Math.min(0.5, st.metalness); st.roughness = Math.max(0.55, st.roughness); }
     c.onBeforeCompile = (sh) => {
       for (const k of ["uBolt", "uMagRot", "uMagOff", "uPivot", "uMagVis", "uRounds", "uRelease"] as const) sh.uniforms[k] = u[k];
+      sh.uniforms.uHeat = heat.uHeat; sh.uniforms.uHeatZone = heat.uHeatZone;
+      // a hot barrel: the steel near the muzzle, close to the bore, glows red, then orange, over the lit surface
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+          varying vec3 vModelPos;
+          uniform float uHeat;
+          uniform vec2 uHeatZone;`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          float hz = (1. - smoothstep(uHeatZone.x + .02, uHeatZone.x + .34, vModelPos.z)) * (1. - smoothstep(.012, .045, abs(vModelPos.y - uHeatZone.y)));
+          vec3 hotC = mix(vec3(.85, .1, .02), vec3(1., .5, .12), smoothstep(.55, 1., uHeat));
+          totalEmissiveRadiance += hotC * hz * smoothstep(.25, 1., uHeat) * 2.4;`);
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", `#include <common>
+          varying vec3 vModelPos;
           attribute float aPart;
           uniform float uBolt, uMagRot, uMagVis, uRounds, uRelease;
           uniform vec3 uMagOff, uPivot;`)
@@ -328,6 +354,7 @@ export function solidRifle(parts: SolidPart[], u: GunUniforms) {
           float gRnd = step(2.5, aPart) * step(aPart, 3.5);
           float gRel = step(3.5, aPart);
           transformed.z += gBolt * uBolt * .085 - gRel * uRelease * .005;
+          vModelPos = transformed;
           if (gMag > .5) {
             vec3 q = transformed - uPivot;
             float cc = cos(uMagRot), ss = sin(uMagRot);

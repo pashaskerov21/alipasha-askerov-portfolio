@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from "react";
 import Link from "next/link";
-import { createRange, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
+import { createRange, type Game as GameId, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
+import { AIMS, ALIVES, COUNTS, PLAYER_HP, aimById, type Aim } from "./battle";
 import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
 import s from "./range.module.css";
 
@@ -59,7 +60,22 @@ export default function Range() {
  * slide it to steer while firing); on the right, the sight and the reload; top left, pause and sound.
  */
 function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud; muted: boolean }) {
-  const looks = useRef(new Map<number, { x: number; y: number; fire: boolean }>());
+  const looks = useRef(new Map<number, { x: number; y: number; fire: boolean; stick?: boolean }>());
+  const knob = useRef<HTMLElement | null>(null);
+  const base = useRef<DOMRect | null>(null);
+  /** the stick: where the thumb is against the centre of its ring, as -1 to 1 each way (a dead zone at rest) */
+  const steer = (cx: number, cy: number) => {
+    const r = base.current;
+    if (!r) return;
+    const R = r.width / 2 - 14;
+    let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+    const len = Math.hypot(dx, dy);
+    if (len > R) { dx *= R / len; dy *= R / len; }
+    if (knob.current) knob.current.style.transform = `translate(${dx}px, ${dy}px)`;
+    const k = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+    eng.current?.stick(k(dx / R), k(dy / R));
+  };
+  const release = () => { if (knob.current) knob.current.style.transform = ""; eng.current?.stick(0, 0); };
   const [fire, setFire] = useState(false);
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -70,19 +86,25 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
     if (act === "reload") return en.reloadNow();
     if (act === "pause") return en.pause();
     if (act === "mute") return en.toggleMute();
+    if (act === "crouch") return en.toggleCrouch();
     e.currentTarget.setPointerCapture(e.pointerId);
-    looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, fire: act === "fire" });
+    // the stick: a thumb on it moves the shooter, and does not turn the view
+    const stick = act === "stick";
+    looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, fire: act === "fire", stick });
+    if (stick) { base.current = e.currentTarget.querySelector("[data-act=stick]")!.getBoundingClientRect(); steer(e.clientX, e.clientY); }
     if (act === "fire") { en.trigger(true); setFire(true); }
   };
   const move = (e: RPointerEvent<HTMLDivElement>) => {
     const p = looks.current.get(e.pointerId);
     if (!p) return;
+    if (p.stick) return steer(e.clientX, e.clientY);
     eng.current?.touchLook(e.clientX - p.x, e.clientY - p.y);
     p.x = e.clientX; p.y = e.clientY;
   };
   const up = (e: RPointerEvent<HTMLDivElement>) => {
     const p = looks.current.get(e.pointerId);
     looks.current.delete(e.pointerId);
+    if (p?.stick) release();
     if (p?.fire && ![...looks.current.values()].some((x) => x.fire)) { eng.current?.trigger(false); setFire(false); }
   };
   return (
@@ -115,6 +137,14 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
           </svg>
         </button>
       </div>
+      {hud.battle && (
+        <div className={s.padMove}>
+          <button type="button" data-act="crouch" className={s.padCrouch} aria-pressed={hud.crouch} aria-label="Crouch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /><path d="M5 4h14" /></svg>
+          </button>
+          <div data-act="stick" className={s.stick} role="presentation"><i ref={(el) => { knob.current = el; }} /></div>
+        </div>
+      )}
       <button type="button" data-act="fire" className={s.padFire} aria-pressed={fire} aria-label="Fire">
         {/* a round: the bullet, the case, the rim */}
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -150,7 +180,7 @@ function Game({ touch }: { touch: boolean }) {
   const eng = useRef<RangeEngine | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [load, setLoad] = useState(0);
-  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, infinite: false });
+  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, crouch: false });
   const [hits, setHits] = useState<Hit[]>([]);
   const [count, setCount] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -163,6 +193,11 @@ function Game({ touch }: { touch: boolean }) {
   const [secs, setSecs] = useState<RoundSecs>(60);
   const [mode, setMode] = useState<ModeId>("medium");
   const [ammoMode, setAmmoMode] = useState<AmmoId>("limited");
+  // the battleground tab: 1 vs N, how many are on the field at once, how well they shoot
+  const [game, setGame] = useState<GameId>("range");
+  const [bCount, setBCount] = useState<number>(50);
+  const [bAlive, setBAlive] = useState<number>(12);
+  const [bAim, setBAim] = useState<Aim>("veteran");
   const [sheet, setSheet] = useState(false); // the settings menu on a phone
   const [marker, setMarker] = useState<{ id: number; head: boolean } | null>(null);
   useEffect(() => {
@@ -194,7 +229,9 @@ function Game({ touch }: { touch: boolean }) {
   useEffect(() => { if (portrait) eng.current?.pause(); }, [portrait]);
 
   // the armory's choices go to the engine as they change
-  useEffect(() => { eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode }); }, [weapon, optic, secs, mode, ammoMode]);
+  useEffect(() => {
+    eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode, game, battle: { total: bCount, alive: bAlive, aim: bAim } });
+  }, [weapon, optic, secs, mode, ammoMode, game, bCount, bAlive, bAim]);
   // on a phone: how fast a thumb turns the view, kept between visits
   const [sens, setSens] = useState(readSens);
   useEffect(() => {
@@ -214,10 +251,49 @@ function Game({ touch }: { touch: boolean }) {
   };
   const w = weaponById(weapon);
   const md = modeById(mode);
-  const clearRound = secs < 0, infinite = ammoMode === "infinite";
-  const setupLine = `${w.name} · ${md.label} · ${secs > 0 ? secs + "s" : clearRound ? "fun" : "free play"}${infinite ? " · ∞" : ""}`;
+  const battle = game === "battle";
+  const clearRound = !battle && secs < 0, infinite = ammoMode === "infinite";
+  const aimNow = aimById(bAim);
+  const setupLine = battle
+    ? `${w.name} · 1 vs ${bCount} · ${aimNow.label}${infinite ? " · ∞" : ""}`
+    : `${w.name} · ${md.label} · ${secs > 0 ? secs + "s" : clearRound ? "fun" : "free play"}${infinite ? " · ∞" : ""}`;
+  const ammoRow = (
+    <div className={s.opt}>
+      <span>Ammo</span>
+      <div>
+        <button type="button" aria-pressed={!infinite} onClick={() => setAmmoMode("limited")}>Limited</button>
+        <button type="button" aria-pressed={infinite} onClick={() => setAmmoMode("infinite")}>Infinite</button>
+      </div>
+      <p>{infinite ? "No reloads" : "A magazine, then a reload"}</p>
+    </div>
+  );
   // the settings: inline in the armory on a desktop, in the gear menu on a phone
-  const rows = (
+  const rows = battle ? (
+    <>
+      <div className={s.opt}>
+        <span>Mode</span>
+        <div><button type="button" aria-pressed>1 vs {bCount}</button></div>
+        <p>You: {PLAYER_HP} health · each foe: 10 · your round drops a foe, theirs takes 5 from you · every hit gives some health back</p>
+      </div>
+      <div className={s.opt}>
+        <span>Foes</span>
+        <div>{COUNTS.map((n) => <button key={n} type="button" aria-pressed={bCount === n} onClick={() => setBCount(n)}>{n}</button>)}</div>
+        <p>How many come for you in all</p>
+      </div>
+      <div className={s.opt}>
+        <span>At once</span>
+        <div>{ALIVES.map((n) => <button key={n} type="button" aria-pressed={bAlive === n} onClick={() => setBAlive(n)}>{n}</button>)}</div>
+        <p>On the field together; more step out as they fall</p>
+      </div>
+      <div className={s.opt}>
+        <span>Their aim</span>
+        <div>{AIMS.map((a) => <button key={a.id} type="button" aria-pressed={bAim === a.id} onClick={() => setBAim(a.id)}>{a.label}</button>)}</div>
+        <p>{aimNow.note}</p>
+      </div>
+      {ammoRow}
+      {sensRow}
+    </>
+  ) : (
     <>
       <div className={s.opt}>
         <span>Difficulty</span>
@@ -230,14 +306,7 @@ function Game({ touch }: { touch: boolean }) {
         {secs === 0 && <p>No timer · the score is not kept</p>}
         {clearRound && <p>Every plate stands until you hit it · against the clock · {md.label.toLowerCase()} reach</p>}
       </div>
-      <div className={s.opt}>
-        <span>Ammo</span>
-        <div>
-          <button type="button" aria-pressed={!infinite} onClick={() => setAmmoMode("limited")}>Limited</button>
-          <button type="button" aria-pressed={infinite} onClick={() => setAmmoMode("infinite")}>Infinite</button>
-        </div>
-        <p>{infinite ? "No reloads" : "A magazine, then a reload"}</p>
-      </div>
+      {ammoRow}
       <div className={s.opt}>
         <span>Target photo</span>
         <div>
@@ -260,7 +329,7 @@ function Game({ touch }: { touch: boolean }) {
       <div><dt>Aim speed</dt><dd>{Math.round(200 * w.handling)} ms<i> · {w.handling < 0.9 ? "fast" : w.handling > 1.2 ? "slow" : "standard"}</i></dd></div>
     </dl>
   );
-  const bestRow = secs !== 0 && <p className={s.best}>{clearRound ? "Best time" : "Best"} · {setupLine} <b>{clearRound ? (best ? clock(best) : "—") : best.toLocaleString("en-US")}</b></p>;
+  const bestRow = (battle || secs !== 0) && <p className={s.best}>{clearRound ? "Best time" : "Best"} · {setupLine} <b>{clearRound ? (best ? clock(best) : "—") : best.toLocaleString("en-US")}</b></p>;
   const inRound = phase === "countdown" || phase === "live" || phase === "paused";
   const start = () => { if (touch) landscape(); setResult(null); eng.current?.start(); };
   const resume = () => { if (touch) landscape(); eng.current?.resume(); };
@@ -276,8 +345,8 @@ function Game({ touch }: { touch: boolean }) {
         <div className={s.vignette} />
 
         <div className={s.topBar}>
-          <span>Range · {setupLine}</span>
-          <b className={s.time}>{secs !== 0 ? clock(hud.time) : "Free"}</b>
+          <span>{battle ? "Battleground" : "Range"} · {setupLine}</span>
+          <b className={s.time}>{battle || secs !== 0 ? clock(hud.time) : "Free"}</b>
           <span className={s.score}>
             <b>{hud.score.toLocaleString("en-US")}</b>
             <i data-on={hud.mult > 1 ? "" : undefined}>×{hud.mult} · streak {hud.streak}</i>
@@ -286,8 +355,21 @@ function Game({ touch }: { touch: boolean }) {
         <dl className={s.tally} aria-label="Plates">
           <div><dt>Hit</dt><dd>{hud.hits}</dd></div>
           <div data-head=""><dt>Head</dt><dd>{hud.heads}</dd></div>
+          <div><dt>Shots</dt><dd>{hud.shots}</dd></div>
           {clearRound && <div><dt>Left</dt><dd>{hud.left}</dd></div>}
+          {battle && <div data-head=""><dt>Foes</dt><dd>{hud.foes}</dd></div>}
         </dl>
+        {battle && (
+          <>
+            <div className={s.health} data-low={hud.hp <= 30 ? "" : undefined}>
+              <div className={s.healthTop}><span>Health</span><em>/ {PLAYER_HP}</em></div>
+              <b>{hud.hp}</b>
+              <div className={s.healthBar}><i style={{ transform: `scaleX(${Math.max(0, hud.hp) / PLAYER_HP})` }} /></div>
+            </div>
+            {hud.hurt > 0 && <div key={hud.hurt} className={s.hurt}><i style={{ "--a": `${hud.hurtDir}rad` } as CSSProperties} /></div>}
+            {hud.hp <= 30 && hud.hp > 0 && <div className={s.dying} />}
+          </>
+        )}
         <div className={s.ammo} data-low={!hud.infinite && hud.ammo <= 5 ? "" : undefined}>
           <b>{hud.infinite ? "∞" : hud.reloading ? "··" : pad(hud.ammo)}</b>{!hud.infinite && <span>/ {hud.mag}</span>}
           <i>{hud.infinite ? w.caliber : hud.reloading ? "Reloading" : hud.ammo === 0 ? (touch ? "Reload" : "Press R") : w.caliber}</i>
@@ -295,7 +377,7 @@ function Game({ touch }: { touch: boolean }) {
         <div className={s.pops}>
           {hits.map((h) => (
             <p key={h.id} data-head={h.head ? "" : undefined}>
-              <b>+{h.points}</b> {h.head ? "Head" : "Body"} · {h.dist} m{h.mult > 1 && <> · ×{h.mult}</>}
+              <b>+{h.points}</b> {h.head ? "Head" : "Body"} · {h.dist} m{h.mult > 1 && <> · ×{h.mult}</>}{!!h.heal && <> · +{h.heal} HP</>}
             </p>
           ))}
         </div>
@@ -303,6 +385,15 @@ function Game({ touch }: { touch: boolean }) {
         {!touch && <button type="button" className={s.mute} onClick={() => eng.current?.toggleMute()} tabIndex={-1}>{muted ? "Sound off" : "Sound on"} · M</button>}
       </div>
       {touch && inRound && phase !== "paused" && <Pad eng={eng} hud={hud} muted={muted} />}
+
+      {/* ───── loading a rifle: the old one is gone, this shows until the new one is in ───── */}
+      {phase === "loading" && !error && (
+        <div className={s.loader} role="status" aria-live="polite">
+          <span className={s.kicker}>Loading {w.name}</span>
+          <div className={s.loaderBar}><i style={{ transform: `scaleX(${Math.max(0.02, load)})` }} /></div>
+          <b>{Math.round(load * 100)}%</b>
+        </div>
+      )}
 
       {/* ───── armory ───── */}
       {(phase === "armory" || phase === "loading") && (
@@ -314,9 +405,17 @@ function Game({ touch }: { touch: boolean }) {
           </header>
 
           <section className={s.panel}>
-            <p className={s.kicker}>Range</p>
-            <h1 className={s.title}>Steel at 8 to {md.reach} m.</h1>
-            <p className={s.lede}>A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier.</p>
+            <div className={s.tabs} role="tablist" aria-label="Game">
+              <button type="button" role="tab" aria-selected={!battle} onClick={() => setGame("range")}>Range</button>
+              <button type="button" role="tab" aria-selected={battle} onClick={() => setGame("battle")}>Battleground</button>
+            </div>
+            <p className={s.kicker}>{battle ? "Battleground" : "Range"}</p>
+            <h1 className={s.title}>{battle ? <>1 vs {bCount}.</> : <>Steel at 8 to {md.reach} m.</>}</h1>
+            <p className={s.lede}>
+              {battle
+                ? `The foes run out of the far end and shoot back, and they do not stop. You have ${PLAYER_HP} health, each of them 10, your round drops a foe, theirs takes 5 from you. Strafe, and crouch (Ctrl) behind the low walls; every hit you land gives some health back.`
+                : "A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier."}
+            </p>
 
             <ul className={s.weapons}>
               {WEAPONS.map((x) => (
@@ -365,6 +464,8 @@ function Game({ touch }: { touch: boolean }) {
                 <li><kbd>Left</kbd> fire · hold for auto</li>
                 <li><kbd>Right</kbd> sight</li>
                 <li><kbd>R</kbd> reload</li>
+                {battle && <li><kbd>W A S D</kbd> move</li>}
+                {battle && <li><kbd>Shift</kbd> or <kbd>Ctrl</kbd> crouch · <kbd>C</kbd> toggle</li>}
                 <li><kbd>Esc</kbd> pause</li>
               </ul>
             )}
@@ -396,7 +497,7 @@ function Game({ touch }: { touch: boolean }) {
       {phase === "paused" && (
         <div className={s.modal}>
           <p className={s.kicker}>Paused</p>
-          <h2 className={s.title}>{secs > 0 ? clock(hud.time) + " left" : clearRound ? clock(hud.time) + " · " + hud.left + " left" : "Free play"}</h2>
+          <h2 className={s.title}>{battle ? hud.hp + " health · " + hud.foes + " left" : secs > 0 ? clock(hud.time) + " left" : clearRound ? clock(hud.time) + " · " + hud.left + " left" : "Free play"}</h2>
           {sensRow && <div className={s.pauseSens}>{sensRow}</div>}
           <div className={s.actions}>
             <button type="button" className={s.start} onClick={resume}>Resume <span>→</span></button>
@@ -409,14 +510,23 @@ function Game({ touch }: { touch: boolean }) {
       {/* ───── result ───── */}
       {phase === "over" && result && (
         <div className={s.modal}>
-          <p className={s.kicker}>Round over · {setupLine}</p>
+          <p className={s.kicker}>{result.battle ? (result.battle.won ? "Victory" : "Defeated") : "Round over"} · {setupLine}</p>
           <h2 className={s.title}>{result.clear ? clock(result.time) : result.score.toLocaleString("en-US")}{result.isBest && <em>New best</em>}</h2>
           <dl className={s.stats}>
-            <div><dt>Plates hit</dt><dd>{result.hits}<i>of {result.shown} that stood up</i></dd></div>
+            {result.battle ? (
+              <>
+                <div><dt>Foes down</dt><dd>{result.battle.kills}<i>of {result.battle.total}</i></dd></div>
+                <div><dt>Health left</dt><dd>{result.battle.hp}<i>{result.battle.taken} rounds hit you</i></dd></div>
+                <div><dt>Time</dt><dd>{clock(result.time)}</dd></div>
+              </>
+            ) : (
+              <div><dt>Plates hit</dt><dd>{result.hits}<i>of {result.shown} that stood up</i></dd></div>
+            )}
             <div><dt>Headshots</dt><dd>{result.heads}<i>{pct(result.headRate)} of the hits</i></dd></div>
             <div><dt>Accuracy</dt><dd>{pct(result.accuracy)}<i>{result.hits} hits · {result.shots} shots</i></dd></div>
             {!result.clear && <div><dt>Best streak</dt><dd>{result.bestStreak}</dd></div>}
             {!result.clear && <div><dt>Longest hit</dt><dd>{result.longest} m</dd></div>}
+            {/* (a battleground result already shows its kills above) */}
             <div><dt>{result.clear ? "Best time" : "Best"}</dt><dd>{result.clear ? (result.best ? clock(result.best) : "—") : result.best.toLocaleString("en-US")}</dd></div>
           </dl>
           <div className={s.actions}>

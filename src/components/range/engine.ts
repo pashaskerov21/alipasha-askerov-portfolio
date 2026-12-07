@@ -5,6 +5,7 @@ import { createTargets, type Target, type Zone } from "./targets";
 import { loadCloud, gunPoints, solidRifle, landmarks as findLandmarks, magPoints, type Landmarks } from "./gun";
 import { buildOptic, glass, lens, type Hardware, type OpticModel } from "./optics";
 import { createAudio } from "./audio";
+import { createBattle, PLAYER_HIT, EYE_CROUCH, EYE_STAND, HEAL_BODY, HEAL_HEAD, PLAYER_HP, PLAYER_X, PLAYER_Z_MIN, PLAYER_Z_MAX, type BattleSetup, type Enemy } from "./battle";
 import { SOUNDS, modeById, opticById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
 
 export type Phase = "loading" | "armory" | "countdown" | "live" | "paused" | "over";
@@ -14,14 +15,22 @@ export type Hud = {
   time: number;
   /** plates hit, of them the head plates, plates stood up so far, and plates still standing */
   hits: number; heads: number; shown: number; left: number;
+  /** rounds fired so far this round (kept across reloads) */
+  shots: number;
   infinite: boolean;
+  /** battleground: your health, a counter that ticks up each time you are hit and the bearing of that hit (rad, 0 ahead, + right), foes still to drop, foes dropped */
+  battle: boolean; hp: number; hurt: number; hurtDir: number; foes: number; kills: number;
+  /** battleground: crouched (behind cover, out of sight of the far rifles) */
+  crouch: boolean;
 };
-export type Hit = { id: number; points: number; head: boolean; dist: number; mult: number };
+export type Hit = { id: number; points: number; head: boolean; dist: number; mult: number; /** battleground: health won back for the foe */ heal?: number };
 export type Result = {
   score: number; shots: number; hits: number; heads: number; accuracy: number; headRate: number;
   bestStreak: number; longest: number; shown: number; best: number; isBest: boolean;
   /** the fun round: how long it took (s); `best` is then the best time */
   clear: boolean; time: number;
+  /** a battleground round: won or lost, foes dropped of the total, health left, rounds that hit you */
+  battle?: { won: boolean; kills: number; total: number; hp: number; taken: number };
 };
 export type Events = {
   phase: (p: Phase) => void;
@@ -34,7 +43,8 @@ export type Events = {
   muted: (m: boolean) => void;
   error: (msg: string | null) => void;
 };
-export type Setup = { weapon: WeaponId; optic: OpticId; secs: RoundSecs; mode: ModeId; ammo: AmmoId };
+export type Game = "range" | "battle";
+export type Setup = { weapon: WeaponId; optic: OpticId; secs: RoundSecs; mode: ModeId; ammo: AmmoId; game: Game; battle: BattleSetup };
 
 const HIP_FOV = 60;
 const VM_FOV = 50;
@@ -47,10 +57,12 @@ const POINTS_PHONE = 15000;
 const TOUCH_SENS = 0.0045;
 const D2R = THREE.MathUtils.DEG2RAD;
 const mult = (streak: number) => (streak >= 10 ? 4 : streak >= 6 ? 3 : streak >= 3 ? 2 : 1);
-const isClear = (s: Setup) => s.secs < 0;
+const isClear = (s: Setup) => s.game === "range" && s.secs < 0;
 const isInfinite = (s: Setup) => s.ammo === "infinite";
-// the best score (timed rounds) or the best time (clear); infinite ammo keeps its own
-const bestKey = (s: Setup) => `range:${isClear(s) ? "time" : "best"}:${s.weapon}:${isClear(s) ? "" : s.secs + ":"}${s.mode}${isInfinite(s) ? ":inf" : ""}`;
+// the best score (timed rounds) or the best time (clear); infinite ammo keeps its own; a battleground round keeps its own by size and aim
+const bestKey = (s: Setup) => s.game === "battle"
+  ? `range:battle:${s.weapon}:${s.battle.total}:${s.battle.alive}:${s.battle.aim}${isInfinite(s) ? ":inf" : ""}`
+  : `range:${isClear(s) ? "time" : "best"}:${s.weapon}:${isClear(s) ? "" : s.secs + ":"}${s.mode}${isInfinite(s) ? ":inf" : ""}`;
 const readBest = (s: Setup) => {
   try {
     // bests from before the modes count as medium
@@ -83,6 +95,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   cam.position.set(0, 1.6, 0);
   cam.rotation.order = "YXZ";
   const targets = createTargets(world.scene, touch);
+  const battle = createBattle(world.scene, touch, targets.burst, targets.burstSeg);
   const audio = createAudio();
 
   // the view through a scope: drawn into a texture the lens shows. Rendered as display colours, as
@@ -137,20 +150,105 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   flash.visible = false;
   rig.add(flash);
 
-  // tracers: short orange streaks from the muzzle to where the round lands
-  const tracers = Array.from({ length: 6 }, () => {
-    const g = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(6), 3));
-    const m = new THREE.LineBasicMaterial({ color: 0xff7a33, transparent: true, opacity: 0, fog: false });
-    const l = new THREE.Line(g, m);
-    l.frustumCulled = false;
+  // tracers: a lit round flies from the muzzle to where it lands (the hit itself is still instant), trailing a
+  // streak that is white-hot at the head and fades to nothing behind it. A thin open cylinder, stretched along the path.
+  const TRACER_SPEED = 650, TRACER_TAIL = 6; // m/s as drawn · m of streak behind the head
+  const yAxis = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3(), whiteC = new THREE.Color(1, 1, 1);
+  // a soft round glow, tinted per use: the tracer's hot head and the spark where a round lands
+  const glowTex = (() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const x = c.getContext("2d")!;
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.22, "rgba(255,255,255,0.55)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const glowMat = () => new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, transparent: true, depthTest: false, depthWrite: false, fog: false });
+  const tracerGeo = (() => {
+    const g = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+    const p = g.attributes.position, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) c.fill(p.getY(i) > 0 ? 2.2 : 0, i * 3, i * 3 + 3); // head bright, tail black (adds nothing)
+    return g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+  })();
+  const tracers = Array.from({ length: 12 }, () => {
+    const m = new THREE.MeshBasicMaterial({ color: 0xff7a33, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    const l = new THREE.Mesh(tracerGeo, m);
+    l.frustumCulled = false; l.visible = false;
     world.scene.add(l);
-    return { l, m, g, t: 1 };
+    // the round itself: a glowing bead at the head of the streak
+    const h = new THREE.Sprite(glowMat());
+    h.visible = false; h.renderOrder = 5;
+    world.scene.add(h);
+    return { l, m, h, g: tracerGeo, o: new THREE.Vector3(), d: new THREE.Vector3(), len: 0, t: 0, on: false };
   });
   let tracerNext = 0;
 
+  // light where a round lands: a short flash that swells and dies, a white core inside a coloured halo
+  const glows = Array.from({ length: 32 }, () => {
+    const m = glowMat(), s = new THREE.Sprite(m);
+    s.visible = false; s.renderOrder = 5;
+    world.scene.add(s);
+    return { s, m, t: 0, life: 0.1, size: 1, peak: 1, on: false };
+  });
+  let glowNext = 0;
+  function glow(at: THREE.Vector3, color: number, size: number, life: number, peak = 1) {
+    const g = glows[glowNext];
+    glowNext = (glowNext + 1) % glows.length;
+    g.s.position.copy(at); g.m.color.setHex(color);
+    g.size = size; g.life = life; g.peak = peak; g.t = 0; g.on = true;
+    g.m.opacity = peak; g.s.scale.setScalar(size); g.s.visible = true;
+  }
+
+  // the barrel's heat: each round warms it, it cools only once firing stops. Past ~0.15 the steel near the muzzle
+  // glows (the shader reads `heatU`), and the hotter it is the more smoke every round and the barrel itself give off.
+  const heatU = { uHeat: { value: 0 }, uHeatZone: { value: new THREE.Vector2() } };
+  let heat = 0, wispIn = 0;
+  const HEAT_PER_SHOT = 0.007, HEAT_COOL = 0.05; // per round · per second, once firing has stopped for a moment
+
+  // smoke: soft grey puffs in the world (so they hang where the rifle was and drift as the shooter turns)
+  const smokeTex = (() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const x = c.getContext("2d")!;
+    // a few overlapping blobs read as a puff, not a disc
+    for (const [bx, by, br, a] of [[64, 64, 60, 0.5], [46, 58, 36, 0.4], [82, 52, 34, 0.4], [60, 84, 34, 0.35], [84, 80, 28, 0.3]] as const) {
+      const g = x.createRadialGradient(bx, by, 0, bx, by, br);
+      g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(1, "rgba(255,255,255,0)");
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const smoke = Array.from({ length: 90 }, () => {
+    const m = new THREE.SpriteMaterial({ map: smokeTex, color: 0xb4b2ac, transparent: true, depthWrite: false, fog: false, opacity: 0 });
+    const s = new THREE.Sprite(m);
+    s.visible = false;
+    world.scene.add(s);
+    return { s, m, v: new THREE.Vector3(), t: 0, life: 2, size: 0.3, peak: 0.2, spin: 0, on: false };
+  });
+  let smokeNext = 0;
+  /** one puff at `at`, thrown along `fwd`: `weight` 0…1 is how dense (hot) it is */
+  function puffSmoke(at: THREE.Vector3, fwd: THREE.Vector3, weight: number, speed: number) {
+    const p = smoke[smokeNext];
+    smokeNext = (smokeNext + 1) % smoke.length;
+    p.s.position.copy(at);
+    p.v.copy(fwd).multiplyScalar(speed * (0.6 + Math.random() * 0.8));
+    p.v.x += (Math.random() - 0.5) * 0.5; p.v.y += 0.25 + Math.random() * 0.35; p.v.z += (Math.random() - 0.5) * 0.5;
+    p.t = 0; p.life = 1.4 + Math.random() * 1.0 + weight * 0.8;
+    p.size = 0.14 + Math.random() * 0.1;
+    p.peak = (0.06 + weight * 0.13) * (adsT > 0.5 ? 0.5 : 1); // thinner when looking down the sights
+    p.spin = (Math.random() - 0.5) * 0.9;
+    p.s.material.rotation = Math.random() * Math.PI * 2;
+    p.m.opacity = 0; p.s.scale.setScalar(p.size); p.s.visible = true; p.on = true;
+  }
+
+  // the light of a shot on the rifle in hand: a point light at the muzzle, a few frames per round
+  const muzzleLight = new THREE.PointLight(0xffa860, 0, 2.5, 2);
+  rig.add(muzzleLight);
+
   // ───── state ─────
   let phase: Phase = "loading";
-  let setup: Setup = { weapon: "ak74", optic: "iron", secs: 60, mode: "medium", ammo: "limited" };
+  let setup: Setup = { weapon: "ak74", optic: "iron", secs: 60, mode: "medium", ammo: "limited", game: "range", battle: { total: 50, alive: 12, aim: "veteran" } };
   let weapon = weaponById(setup.weapon);
   let now = 0;
   let w = 1, h = 1;
@@ -184,23 +282,47 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   let hitId = 0;
   let endAt = -1; // the fun round: when the result comes up, once the last plate is down
 
+  // battleground: your health, and the last hit on you (a counter and its bearing, for the screen's flash)
+  let hp = PLAYER_HP, hurtN = 0, hurtDir = 0, lastFoeSnd = -1;
+  const inBattle = () => setup.game === "battle";
+  // battleground: the shooter strafes along the line and crouches (A/D or the arrows, C; the buttons on a phone)
+  // crouch: Ctrl held, or toggled with C (or the phone's button)
+  let px = 0, py = EYE_STAND, vx = 0, crouch = false, crouchTog = false, crouchHold = false, keyL = false, keyR = false, keyF = false, keyB = false, padDir = 0, padZ = 0, pz = 0, vz = 0;
+  const syncCrouch = () => { crouch = crouchTog || crouchHold; };
+  const stopMoving = () => { keyL = keyR = keyF = keyB = false; padDir = padZ = 0; crouchHold = false; syncCrouch(); };
+  /** the bench is a firing bench on the range and a wall in the battleground */
+  const showBench = (on: boolean) => { for (const o of world.bench) o.visible = on; };
+
   const setPhase = (p: Phase) => { phase = p; ev.phase(p); };
   const hud = () => ev.hud({
     ammo, mag: weapon.mag, score, streak, mult: mult(streak), reloading, aim: aimOn,
-    time: isClear(setup) ? played : timeLeft,
-    hits: stats.hits, heads: stats.heads, shown: stats.shown, left: targets.up(),
+    time: isClear(setup) || inBattle() ? played : timeLeft,
+    hits: stats.hits, heads: stats.heads, shown: stats.shown, left: targets.up(), shots: stats.shots,
     infinite: isInfinite(setup),
+    battle: inBattle(), hp, hurt: hurtN, hurtDir, foes: battle.left(), kills: battle.kills(), crouch,
   });
   const optic = () => opticById(setup.optic);
 
   // ───── the rifle ─────
+  let loadId = 0;
+  /** a cold barrel, no smoke hanging in the air */
+  function coolDown() {
+    heat = 0; heatU.uHeat.value = 0; wispIn = 0;
+    for (const p of smoke) { p.on = false; p.s.visible = false; }
+  }
   async function load() {
     const model = weapon.model;
+    let shown = 0; // the bar only moves forward
+    const mine = ++loadId; // a quicker pick of another rifle makes this load stale
+    // the old rifle goes at once (and its heat with it): only the loader shows until the new one is in
+    clearRifle();
+    coolDown();
+    ev.load(0);
     setPhase("loading");
     try {
       audio.use({ ...SOUNDS, ...weapon.sounds }, weapon.voice);
-      const cloud = await loadCloud(model, touch ? POINTS_PHONE : POINTS, weapon.length, ev.load, weapon.magBox, weapon.scope ? new RegExp(weapon.scope.meshes) : undefined);
-      if (disposed) return;
+      const cloud = await loadCloud(model, touch ? POINTS_PHONE : POINTS, weapon.length, (p) => { if (mine === loadId && p > shown) { shown = p; ev.load(p); } }, weapon.magBox, weapon.scope ? new RegExp(weapon.scope.meshes) : undefined);
+      if (disposed || mine !== loadId) return;
       clearRifle();
       lm = findLandmarks(cloud, weapon.rearSight);
       gun = gunPoints(cloud);
@@ -209,7 +331,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       flash.position.set(lm.cx, cloud.boreY, cloud.muzzleZ - 0.05);
       rig.add(gun.points);
       ownScope = cloud.scope ?? null;
-      solid = solidRifle(cloud.solid, gun.u);
+      heatU.uHeatZone.value.set(cloud.muzzleZ, cloud.boreY);
+      solid = solidRifle(cloud.solid, gun.u, heatU);
       rig.add(solid.group);
       showView();
       drop = magPoints(cloud, lm);
@@ -221,6 +344,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       ev.load(1);
       setPhase("armory");
     } catch {
+      if (mine !== loadId) return;
       ev.error("The rifle could not be loaded. Reload the page to try again.");
     }
   }
@@ -229,6 +353,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   function clearRifle() {
     if (gun) { gsap.killTweensOf(gun.u.uAssemble); rig.remove(gun.points); gun.dispose(); gun = null; }
     if (solid) { rig.remove(solid.group); solid.dispose(); solid = null; }
+    lm = null; ownScope = null; // nothing in hand until the next one is built
     for (const s of sights.values()) disposeSight(s);
     sights.clear();
     sight = null;
@@ -404,28 +529,59 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     flash.material.rotation = Math.random() * Math.PI;
     flash.scale.setScalar(0.09 + Math.random() * 0.06);
     audio.shot();
+    const tc = weapon.tracer?.color ?? 0xff7a33;
+    muzzleLight.position.copy(flash.position);
+    muzzleLight.intensity = 1.2 + Math.random() * 0.5;
+    heat = Math.min(1, heat + HEAT_PER_SHOT);
+    heatU.uHeat.value = heat;
 
     const sp = spreadNow(), r = Math.sqrt(Math.random()) * sp, a = Math.random() * Math.PI * 2;
     dir.set(Math.cos(a) * r, Math.sin(a) * r, -1).normalize().applyQuaternion(cam.quaternion);
     ray.set(cam.position, dir);
     ray.far = 400;
-    const hits = ray.intersectObjects([...targets.live(), world.floor, world.berm], false);
-    const first = hits[0];
-    to.copy(first ? first.point : from.copy(cam.position).addScaledVector(dir, 200));
+    const hits = ray.intersectObjects([...targets.live(), ...(inBattle() ? battle.live() : []), world.floor, world.berm], false);
+    // cover in the way (a wall or the bench, when crouched behind it) stops the round before whatever it was aimed at
+    const wall = inBattle() ? battle.blockRay(cam.position, dir, hits[0] ? hits[0].distance : 400) : null;
+    const first = wall === null ? hits[0] : undefined;
+    to.copy(first ? first.point : from.copy(cam.position).addScaledVector(dir, wall ?? 200));
     if (first?.object.userData.target) register(first.object.userData.target as Target, first.object.userData.zone as Zone, first.point);
-    else { if (first) targets.puff(first.point, now); streak = 0; }
+    else if (first?.object.userData.enemy) strike(first.object.userData.enemy as Enemy, first.object.userData.zone as Zone, first.point);
+    else { if (first) targets.puff(first.point, now); else if (wall !== null) { targets.puff(to, now); glow(to, tc, 0.4, 0.08, 0.6); } streak = 0; }
+    // the spark where it lands: bigger on steel and with distance, so a far hit still shows
+    if (first) {
+      const steel = !!(first.object.userData.target || first.object.userData.enemy), d = first.distance;
+      glow(first.point, 0xffffff, 0.16 + d * 0.008, 0.07, 1);
+      glow(first.point, tc, (steel ? 0.9 : 0.55) + d * 0.03, steel ? 0.18 : 0.12, steel ? 0.9 : 0.55);
+    }
 
     // tracer from roughly where the muzzle is
     right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     up.set(0, 1, 0).applyQuaternion(cam.quaternion);
     const a2 = adsT > 0.5;
     from.copy(cam.position).addScaledVector(right, a2 ? 0 : 0.17).addScaledVector(up, a2 ? -0.09 : -0.13).addScaledVector(cam.getWorldDirection(dir), 0.7);
+    // smoke off the muzzle: a bolt-action's every shot, an automatic's more of them the hotter it gets
+    cam.getWorldDirection(dir);
+    if (weapon.auto === false || Math.random() < 0.1 + heat * 0.4) {
+      tv.copy(from).addScaledVector(dir, 0.5);
+      puffSmoke(tv, dir, heat, 0.6 + heat * 0.8);
+      if (heat > 0.7 && Math.random() < (heat - 0.6) * 0.8) puffSmoke(tv, dir, heat, 0.3); // a hot barrel breathes two
+    }
     const tr = tracers[tracerNext];
     tracerNext = (tracerNext + 1) % tracers.length;
-    const arr = tr.g.attributes.position.array as Float32Array;
-    arr.set([from.x, from.y, from.z, to.x, to.y, to.z]);
-    tr.g.attributes.position.needsUpdate = true;
-    tr.t = 0;
+    // not every round is a tracer: one in `every`, the first of a burst always
+    if ((stats.shots - 1) % (weapon.tracer?.every ?? 3) === 0) {
+      dir.copy(to).sub(from);
+      const len = dir.length();
+      if (len > 1) {
+        dir.divideScalar(len);
+        tr.o.copy(from); tr.d.copy(dir); tr.len = len; tr.t = 0; tr.on = true;
+        tr.m.color.setHex(tc);
+        tr.h.material.color.setHex(tc).lerp(whiteC, 0.55);
+        tr.l.quaternion.setFromUnitVectors(yAxis, dir);
+        tr.l.position.copy(from); tr.l.scale.setScalar(0.0001); // placed properly on the next frame
+        tr.l.visible = true;
+      }
+    }
 
     // recoil: the muzzle climbs and wanders; the shooter pulls it back down
     const k = aimOn ? 0.75 : 1;
@@ -454,6 +610,52 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (isClear(setup) && targets.up() === 0 && endAt < 0) { endAt = now + 0.8; firing = false; }
     hud();
   }
+
+  /** battleground: a round lands on a foe (10 off its 10 health, so it drops); the streak and score run as on the range */
+  function strike(e: Enemy, zone: Zone, at: THREE.Vector3) {
+    const head = zone === "head";
+    const d = at.distanceTo(cam.position);
+    streak++;
+    stats.hits++;
+    if (head) stats.heads++;
+    stats.bestStreak = Math.max(stats.bestStreak, streak);
+    stats.longest = Math.max(stats.longest, d);
+    const killed = battle.damage(e, zone, dir, now);
+    const m = mult(streak);
+    const pts = Math.round((head ? 150 : 100) * m * (killed ? 1 : 0.3));
+    score += pts;
+    // every foe you hit gives health back (they all drop): aggression is paid for
+    const heal = Math.min(PLAYER_HP - hp, head ? HEAL_HEAD : HEAL_BODY);
+    hp += heal;
+    audio.ping(head, d);
+    ev.hit({ id: ++hitId, points: pts, head, dist: Math.round(d), mult: m, heal });
+    // the last foe down: the round ends a moment later
+    if (battle.left() === 0 && endAt < 0) { endAt = now + 1; firing = false; }
+    hud();
+  }
+
+  /** battleground: a round from a foe lands on you */
+  function hurtPlayer(dmg: number, fromPos: THREE.Vector3) {
+    if (phase !== "live" || hp <= 0 || endAt >= 0) return;
+    hp = Math.max(0, hp - dmg);
+    hurtN++;
+    // where it came from, against where you look: 0 straight ahead, + to the right
+    const bearing = Math.atan2(fromPos.x - cam.position.x, -(fromPos.z - cam.position.z)) + cam.rotation.y;
+    hurtDir = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+    audio.hurt();
+    // the hit knocks the muzzle off line
+    recoil.p += 0.012; recoil.y += (Math.random() - 0.5) * 0.024;
+    nudge((Math.random() - 0.5) * 0.02, -0.012, (Math.random() - 0.5) * 0.02);
+    streak = 0;
+    hud();
+    if (hp <= 0) over();
+  }
+  const foeHooks = {
+    shot: (d: number) => { if (now - lastFoeSnd > 0.045) { lastFoeSnd = now; audio.foe(d); } },
+    hurt: hurtPlayer,
+    whiz: () => audio.whiz(),
+    block: (at: THREE.Vector3) => { glow(at, 0xff7a33, 0.35 + at.distanceTo(cam.position) * 0.012, 0.09, 0.7); },
+  };
 
   // ───── the reload ─────
   // A tactical reload (a round still chambered) ends with 30 + 1; from empty, the bolt is racked.
@@ -551,7 +753,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       const t = fall.t;
       V.copy(fall.c0).addScaledVector(fall.v0, t);
       V.y -= 4.9 * t * t;
-      const overBench = Math.abs(V.x) < BENCH.halfW && V.z > BENCH.z0 && V.z < BENCH.z1;
+      const overBench = !inBattle() && Math.abs(V.x) < BENCH.halfW && V.z > BENCH.z0 && V.z < BENCH.z1;
       const ground = overBench ? BENCH.top : 0;
       Q.setFromAxisAngle(fall.axis, fall.w * t);
       M.makeTranslation(V.x, V.y, V.z).multiply(M2.makeRotationFromQuaternion(Q)).multiply(new THREE.Matrix4().makeTranslation(-fall.c0.x, -fall.c0.y, -fall.c0.z)).multiply(fall.m0);
@@ -617,6 +819,11 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
 
   function begin() {
     score = 0; streak = 0; burst = 0; hitId = 0;
+    hp = PLAYER_HP; hurtN = 0; hurtDir = 0; lastFoeSnd = -1;
+    px = 0; pz = 0; py = EYE_STAND; vx = 0; vz = 0; crouchTog = false; stopMoving();
+    showBench(!inBattle());
+    if (inBattle()) battle.begin(setup.battle); else battle.clear();
+    coolDown();
     Object.assign(stats, { shots: 0, hits: 0, heads: 0, bestStreak: 0, longest: 0, shown: 0 });
     ammo = weapon.mag; aimOn = false; adsT = 0; wasAiming = false;
     resetRifle();
@@ -629,11 +836,42 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     hud();
   }
 
+  /** a battleground round ends: every foe dropped (won), or your health gone (lost) */
+  function overBattle() {
+    const won = battle.left() === 0 && hp > 0;
+    if (won) score += hp * 10; // health left is worth something
+    const prev = readBest(setup), isBest = score > prev;
+    if (isBest) { try { localStorage.setItem(bestKey(setup), String(score)); } catch { /* private mode: the best is not kept */ } }
+    const took = Math.round(played * 100) / 100;
+    const res: Result = {
+      score,
+      shots: stats.shots,
+      hits: stats.hits,
+      heads: stats.heads,
+      accuracy: stats.shots ? stats.hits / stats.shots : 0,
+      headRate: stats.hits ? stats.heads / stats.hits : 0,
+      bestStreak: stats.bestStreak,
+      longest: Math.round(stats.longest),
+      shown: 0,
+      best: Math.max(prev, score),
+      isBest: isBest && score > 0,
+      clear: false, time: took,
+      battle: { won, kills: battle.kills(), total: battle.total(), hp, taken: Math.round((PLAYER_HP - hp) / PLAYER_HIT) },
+    };
+    battle.clear();
+    setPhase("over");
+    ev.result(res);
+    ev.best(res.best);
+    hud();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+
   function over() {
     firing = false; aimOn = false;
     resetRifle();
     targets.drop();
     audio.end();
+    if (inBattle()) { overBattle(); return; }
     const clear = isClear(setup), prev = readBest(setup);
     const took = Math.round(played * 100) / 100;
     const isBest = clear ? stats.hits > 0 && targets.up() === 0 && (prev === 0 || took < prev) : score > prev;
@@ -711,6 +949,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (phase !== "live" && phase !== "countdown") return;
     pausedFrom = phase;
     firing = false; aimOn = false;
+    stopMoving(); // (a key let go while paused would stay held)
     setPhase("paused");
     hud();
   };
@@ -743,6 +982,23 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (!locked) return;
     if (e.code === "KeyR" && phase === "live") reload();
     if (e.code === "KeyM") toggleMute();
+    if (inBattle()) {
+      // Ctrl is the crouch: keep the browser from taking Ctrl+D (bookmark), Ctrl+A and the like while it is held
+      if (e.ctrlKey && (phase === "live" || phase === "countdown")) e.preventDefault();
+      if (e.code === "KeyA" || e.code === "ArrowLeft") keyL = true;
+      if (e.code === "KeyD" || e.code === "ArrowRight") keyR = true;
+      if (e.code === "KeyW" || e.code === "ArrowUp") keyF = true;
+      if (e.code === "KeyS" || e.code === "ArrowDown") keyB = true;
+      if ((e.code === "ControlLeft" || e.code === "ControlRight" || e.code === "ShiftLeft" || e.code === "ShiftRight") && !crouchHold) { crouchHold = true; syncCrouch(); hud(); }
+      if (e.code === "KeyC" && !e.repeat && phase === "live") { crouchTog = !crouchTog; syncCrouch(); hud(); }
+    }
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === "KeyA" || e.code === "ArrowLeft") keyL = false;
+    if (e.code === "KeyD" || e.code === "ArrowRight") keyR = false;
+    if (e.code === "KeyW" || e.code === "ArrowUp") keyF = false;
+    if (e.code === "KeyS" || e.code === "ArrowDown") keyB = false;
+    if ((e.code === "ControlLeft" || e.code === "ControlRight" || e.code === "ShiftLeft" || e.code === "ShiftRight") && crouchHold) { crouchHold = false; syncCrouch(); hud(); }
   };
   // a long press on a phone would open the menu
   const onMenu = (e: Event) => { if (touch || locked || phase !== "armory") e.preventDefault(); };
@@ -764,6 +1020,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     addEventListener("mousedown", onDown);
     addEventListener("mouseup", onUp);
     addEventListener("keydown", onKey);
+    addEventListener("keyup", onKeyUp);
   }
   canvas.addEventListener("pointerdown", onDragStart);
   addEventListener("pointermove", onDrag);
@@ -842,7 +1099,20 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     } else if (phase === "live") {
       if (endAt < 0) played += dt;
       if (setup.secs > 0) timeLeft = Math.max(0, timeLeft - dt);
-      spawn(dt);
+      if (inBattle()) {
+        // strafe along the line (slower crouched), and the eye drops or rises with the crouch
+        const want = Math.max(-1, Math.min(1, (keyR ? 1 : 0) - (keyL ? 1 : 0) + padDir));
+        vx += (want * (crouch ? 2.6 : 5) - vx) * Math.min(1, dt * 10);
+        px = Math.max(-PLAYER_X, Math.min(PLAYER_X, px + vx * dt));
+        if (Math.abs(px) >= PLAYER_X) vx = 0;
+        // forward and back: up to just behind the walls, and a few metres back
+        const wz = Math.max(-1, Math.min(1, (keyB ? 1 : 0) - (keyF ? 1 : 0) + padZ));
+        vz += (wz * (crouch ? 2.2 : 4) - vz) * Math.min(1, dt * 10);
+        pz = Math.max(PLAYER_Z_MIN, Math.min(PLAYER_Z_MAX, pz + vz * dt));
+        if (pz <= PLAYER_Z_MIN || pz >= PLAYER_Z_MAX) vz = 0;
+        cam.position.set(px, py, pz);
+        battle.update(dt, now, cam.position, foeHooks, Math.max(Math.abs(vx) / 5, Math.abs(vz) / 4));
+      } else spawn(dt);
       timeEmit -= dt;
       if (timeEmit <= 0) { timeEmit = 0.1; hud(); }
       if (setup.secs > 0 && timeLeft <= 0) over();
@@ -876,7 +1146,55 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
         if (!reloading && lastShot >= 0) { const k = (now - lastShot) / (interval * 0.85); gun.u.uBolt.value = k < 1 ? Math.sin(k * Math.PI) : 0; }
       }
       if (now - lastShot > 0.04) flash.visible = false;
-      for (const tr of tracers) { tr.t += dt; tr.m.opacity = Math.max(0, 0.55 * (1 - tr.t / 0.08)); }
+      for (const tr of tracers) {
+        if (!tr.on) continue;
+        tr.t += dt;
+        const travel = TRACER_SPEED * tr.t, head = Math.min(travel, tr.len), tail = Math.max(0, travel - TRACER_TAIL);
+        if (tail >= tr.len) { tr.on = false; tr.l.visible = false; tr.h.visible = false; continue; }
+        tv.copy(tr.o).addScaledVector(tr.d, (head + tail) / 2);
+        const dist = cam.position.distanceTo(tv);
+        const r = 0.005 + dist * 0.001; // widens with distance so it stays a visible line
+        tr.l.position.copy(tv);
+        tr.l.scale.set(r, Math.max(head - tail, 0.01), r);
+        // the bead rides the head until the round lands (the spark takes over there)
+        tr.h.visible = travel < tr.len;
+        if (tr.h.visible) { tr.h.position.copy(tr.o).addScaledVector(tr.d, head); tr.h.scale.setScalar(0.14 + dist * 0.014); }
+      }
+      muzzleLight.intensity *= Math.exp(-dt * 45);
+
+      // the barrel cools once firing has stopped; while it is hot it keeps breathing thin smoke
+      if (now - lastShot > 0.3 && heat > 0) { heat = Math.max(0, heat - dt * HEAT_COOL); heatU.uHeat.value = heat; }
+      if (heat > 0.45 && phase === "live") {
+        wispIn -= dt;
+        if (wispIn <= 0) {
+          wispIn = 0.9 - heat * 0.4 + Math.random() * 0.3;
+          cam.getWorldDirection(dir);
+          right.set(1, 0, 0).applyQuaternion(cam.quaternion);
+          up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+          const a2 = adsT > 0.5;
+          from.copy(cam.position).addScaledVector(right, a2 ? 0 : 0.17).addScaledVector(up, a2 ? -0.09 : -0.13).addScaledVector(dir, 1.2);
+          puffSmoke(from, dir, heat * 0.4, 0.12);
+        }
+      }
+      for (const p of smoke) {
+        if (!p.on) continue;
+        p.t += dt;
+        const k = p.t / p.life;
+        if (k >= 1) { p.on = false; p.s.visible = false; continue; }
+        p.v.multiplyScalar(Math.exp(-dt * 1.3)); p.v.y += 0.3 * dt; // slows, and rises
+        p.s.position.addScaledVector(p.v, dt);
+        p.m.opacity = p.peak * Math.min(1, p.t / 0.12) * Math.pow(1 - k, 1.6);
+        p.s.scale.setScalar(p.size * (1 + 2.4 * Math.sqrt(k)));
+        p.m.rotation += p.spin * dt;
+      }
+      for (const g of glows) {
+        if (!g.on) continue;
+        g.t += dt;
+        const k = g.t / g.life;
+        if (k >= 1) { g.on = false; g.s.visible = false; continue; }
+        g.m.opacity = g.peak * (1 - k) * (1 - k);
+        g.s.scale.setScalar(g.size * (1 + 0.7 * k));
+      }
     }
 
     // aim: the rifle comes up over the optic's raise time (slower for a heavy gun); the view narrows late, once it is nearly there
@@ -901,6 +1219,9 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       const breathe = adsT * (mag ? 0.00028 * mag : 0.00015);
       cam.rotation.set(view.pitch + recoil.p - rl.dip * 0.28 + Math.sin(now * 1.3) * breathe, view.yaw + recoil.y + Math.sin(now * 0.7) * breathe * 0.8, 0);
     }
+    // the eye: where the shooter has strafed to, and how low the crouch has brought it
+    py += ((inBattle() && crouch ? EYE_CROUCH : EYE_STAND) - py) * Math.min(1, dt * 12);
+    cam.position.set(px, py, pz);
     cam.updateMatrixWorld();
     poseRig(dt);
     if (sight?.glass) {
@@ -933,7 +1254,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     /** choose the rifle, sight, round length and difficulty (from the armory) */
     configure(s: Setup) {
       const rifle = s.weapon !== setup.weapon, glassChanged = s.optic !== setup.optic;
-      setup = s;
+      // a battleground round has no clock to run down: the round ends when it is won or lost
+      setup = s.game === "battle" ? { ...s, secs: 0 } : s;
       weapon = weaponById(s.weapon);
       ev.best(readBest(s));
       if (rifle) void load();
@@ -960,11 +1282,20 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     /** on a phone: the sight button toggles */
     toggleAim() { if (!reloading && (phase === "live" || phase === "countdown")) setAim(!aimOn); },
     reloadNow() { if (phase === "live") reload(); },
+    /** on a phone: strafe buttons, held (-1 left, 1 right, 0 let go) */
+    /** the phone's stick: x right, y back (both -1 to 1, 0 at rest) */
+    stick(x: number, y: number) { padDir = x; padZ = y; },
+    /** on a phone: the crouch button toggles */
+    toggleCrouch() { if (inBattle() && phase === "live") { crouchTog = !crouchTog; syncCrouch(); hud(); } },
     /** back to the rifle on display */
     armory() {
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       firing = false; aimOn = false;
       resetRifle();
+      coolDown();
+      battle.clear();
+      px = 0; pz = 0; vx = 0; vz = 0; crouchTog = false; stopMoving(); // back at the bench, standing
+      showBench(true);
       targets.drop();
       gsap.to(stance, { v: 0, duration: 0.9, ease: "power3.inOut" });
       timeLeft = 0;
@@ -1000,6 +1331,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       removeEventListener("mousedown", onDown);
       removeEventListener("mouseup", onUp);
       removeEventListener("keydown", onKey);
+      removeEventListener("keyup", onKeyUp);
       canvas.removeEventListener("pointerdown", onDragStart);
       removeEventListener("pointermove", onDrag);
       removeEventListener("pointerup", onDragEnd);
@@ -1009,10 +1341,14 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       if (document.pointerLockElement === canvas) document.exitPointerLock();
       gsap.killTweensOf(stance);
       clearRifle();
-      tracers.forEach((t) => { t.g.dispose(); t.m.dispose(); });
+      tracers.forEach((t) => { t.g.dispose(); t.m.dispose(); t.h.material.dispose(); });
+      glows.forEach((g) => g.m.dispose());
+      smoke.forEach((p) => p.m.dispose());
+      glowTex.dispose(); smokeTex.dispose(); muzzleLight.dispose();
       flash.material.dispose(); flashTex.dispose();
       rt.dispose();
       targets.dispose();
+      battle.dispose();
       world.dispose();
       audio.dispose();
       renderer.dispose();

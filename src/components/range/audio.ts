@@ -104,7 +104,7 @@ export function createAudio() {
     },
     /** the shot: the blast, the supersonic crack, the punch, the action cycling, the echo */
     shot() {
-      if (sample(files.shot, 0.9)) return;
+      if (sample(files.shot, 1.15)) return;
       const v = voice;
       hiss("lowpass", v.body * (0.85 + Math.random() * 0.3), 0.7, 0.9, v.decay);
       hiss("highpass", 2600, 0.5, v.crack, 0.05);
@@ -146,6 +146,25 @@ export function createAudio() {
       const at = dist / 343;
       tone(f, v, head ? 0.8 : 0.5, at);
       tone(f * 2.76, v * 0.35, head ? 0.45 : 0.3, at);
+    },
+    /** a round hits you: a dull thud and a rush of air */
+    hurt() {
+      tone(95, 0.7, 0.28, 0, "sine", 42);
+      hiss("lowpass", 900, 0.7, 0.45, 0.14);
+      hiss("highpass", 3200, 0.8, 0.12, 0.05);
+    },
+    /** a foe's shot: a flat crack, later and quieter the farther it is */
+    foe(dist: number) {
+      const g = Math.max(0.05, 0.26 * (1 - Math.min(0.8, dist / 110))), at = Math.min(0.2, dist / 343);
+      hiss("lowpass", 1500 * (0.9 + Math.random() * 0.2), 0.7, g, 0.16, at);
+      hiss("highpass", 2800, 0.5, g * 0.5, 0.05, at);
+      tone(105, g * 0.7, 0.14, at, "sine", 45);
+      hiss("lowpass", 650, 0.5, g * 0.3, 0.3, at + 0.08);
+    },
+    /** a round snaps past your head */
+    whiz() {
+      hiss("bandpass", 3400, 3, 0.2, 0.12);
+      tone(1900, 0.05, 0.1, 0, "sine", 700);
     },
     rise(dist: number) { hiss("bandpass", 600, 2, 0.12 * (1 - Math.min(0.8, dist / 90)), 0.08, dist / 343); },
     beep(high: boolean) { tone(high ? 1320 : 880, 0.25, high ? 0.35 : 0.12, 0, "triangle"); },

@@ -44,6 +44,8 @@ export type Weapon = {
   scope?: { zoom: number; /** names of the model's meshes that make up its scope (a regular expression) */ meshes: string };
   /** this rifle's recorded sounds (over the shared ones) */
   sounds?: SoundFiles;
+  /** its tracer rounds: the streak's colour, and one round in `every` is lit (defaults: orange, every 3rd) */
+  tracer?: { color: number; every: number };
 };
 
 /**
@@ -78,6 +80,7 @@ export const WEAPONS: Weapon[] = [
     handling: 1,
     voice: { body: 1500, crack: 0.35, thump: 112, decay: 0.22, tail: 0.14, mech: 950 },
     spread: 0.013,
+    tracer: { color: 0xff8a2a, every: 1 },
     credit: {
       title: "AK47",
       author: "SD Designer",
@@ -102,6 +105,7 @@ export const WEAPONS: Weapon[] = [
     handling: 0.95,
     voice: { body: 2050, crack: 0.5, thump: 138, decay: 0.17, tail: 0.12, mech: 1650 },
     spread: 0.011,
+    tracer: { color: 0xff3a2a, every: 1 },
     credit: {
       title: "M416",
       author: "KisameBR",
@@ -130,6 +134,8 @@ export const WEAPONS: Weapon[] = [
     handling: 1.5,
     voice: { body: 1250, crack: 0.3, thump: 92, decay: 0.27, tail: 0.2, mech: 720, rattle: true },
     spread: 0.02,
+    // every round lit, for the night-range look
+    tracer: { color: 0xff4a1a, every: 1 },
     credit: {
       title: "Low-Poly M249 SAW",
       author: "TastyTony",
@@ -156,6 +162,7 @@ export const WEAPONS: Weapon[] = [
     handling: 1.6,
     voice: { body: 1100, crack: 0.8, thump: 78, decay: 0.34, tail: 0.3, mech: 800 },
     spread: 0.006,
+    tracer: { color: 0xffb040, every: 1 },
     credit: {
       title: "M24 Sniper Rifle - Custom Scope",
       author: "M37_R",
