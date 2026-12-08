@@ -29,8 +29,8 @@ const F = HQ_FLOOR, R = F + 0.85; // the upper floor, and the top of a balcony r
 
 /** the building in its own metres: x across, l from the front wall (0) to the back (20) */
 const HQ: Local[] = [
-  // ground storey: main door in front, a door in each side, the command room at the back
-  across(-15, -3, 0, 0, F), across(3, 15, 0, 0, F), across(-15, 15, 20, 0, F),
+  // ground storey: main door in front, a door in each side, and one at the back into the command room
+  across(-15, -3, 0, 0, F), across(3, 15, 0, 0, F), across(-15, -3, 20, 0, F), across(3, 15, 20, 0, F),
   along(-15, 0, 8, 0, F), along(-15, 12, 20, 0, F), along(15, 0, 8, 0, F), along(15, 12, 20, 0, F),
   across(-15, -8, 6, 0, F), across(8, 15, 6, 0, F),
   along(-6, 12, 20, 0, F), along(6, 12, 20, 0, F), across(-6, -2, 12, 0, F), across(2, 6, 12, 0, F),

@@ -217,7 +217,7 @@
 .padReload svg, .padAim svg { width: 22px; height: 22px; }
 .padReload[data-busy] svg { animation: busy 0.7s ease-in-out infinite alternate; }
 @keyframes busy { to { opacity: 0.3; transform: translateY(2px); } }
-.pad .padCrouch { position: absolute; right: calc(var(--pr) + 80px); bottom: calc(var(--pb) + 96px); width: 46px; height: 46px; }
+.pad .padCrouch { position: absolute; right: calc(var(--pr) + 96px); bottom: calc(var(--pb) + 96px); width: 46px; height: 46px; }
 .pad .padCrouch svg { width: 24px; height: 24px; }
 .pad .padCrouch[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 
@@ -477,3 +477,21 @@
 .root[data-touch] .modal, .root[data-touch] .modal * { touch-action: pan-y; }
 .root[data-touch] .modal { -webkit-overflow-scrolling: touch; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 .dAttack circle.dFoe { fill: #8a8882; }
+.pad .padJump, .pad .padNade { position: absolute; right: calc(var(--pr) + 96px); width: 46px; height: 46px; }
+.pad .padJump { bottom: calc(var(--pb) + 38px); }
+.pad .padNade { bottom: calc(var(--pb) + 154px); }
+.pad .padJump svg, .pad .padNade svg { width: 22px; height: 22px; }
+.pad .padNade b { position: absolute; right: -2px; top: -2px; display: grid; place-items: center; width: 17px; height: 17px; background: var(--signal); color: #0e0e0c; font: 700 10px/1 var(--font-mono), monospace; }
+.pad .padNade:disabled { opacity: 0.35; }
+.nades { position: absolute; right: 24px; top: 152px; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid rgb(232 230 225 / 0.25); background: rgb(14 14 12 / 0.6); font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
+.nades kbd { display: grid; place-items: center; width: 22px; height: 22px; background: var(--fg); color: #0e0e0c; font: inherit; font-weight: 700; }
+.orders { position: absolute; left: 50%; bottom: 96px; translate: -50% 0; display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.orders li { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 8px; border: 1px solid rgb(232 230 225 / 0.25); background: rgb(14 14 12 / 0.7); font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+.orders kbd { display: grid; place-items: center; width: 22px; height: 22px; background: var(--signal); color: #0e0e0c; font: inherit; font-weight: 700; }
+.padOrders { position: absolute; right: var(--pr); bottom: var(--pb); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: calc(100% - var(--pl) - var(--pr) - 140px); }
+.pad .padOrders button { width: auto; height: 40px; padding: 0 12px; border-radius: 0; border-color: var(--signal); color: var(--signal); background: rgb(14 14 12 / 0.7); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.pad .padOrders button:active { background: var(--signal); color: var(--bg); }
+.gunPrompt { position: absolute; left: 50%; bottom: 150px; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--signal); background: rgb(14 14 12 / 0.75); font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--signal); white-space: nowrap; pointer-events: none; }
+.gunPrompt kbd { display: grid; place-items: center; width: 22px; height: 22px; background: var(--signal); color: #0e0e0c; font: inherit; font-weight: 700; }
+.gunPrompt i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--signal); }
+.pad .padGun { position: absolute; left: 50%; bottom: calc(var(--pb) + 70px); translate: -50% 0; width: auto; height: 40px; padding: 0 16px; border-radius: 0; border-color: var(--signal); color: var(--signal); background: rgb(14 14 12 / 0.75); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }

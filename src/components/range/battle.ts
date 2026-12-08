@@ -18,7 +18,7 @@ export type Aim = "rookie" | "veteran" | "elite";
 export type News = { text: string; tone: "us" | "them" | "info" };
 /** a team battle told in numbers (pairs are [yours, theirs]; thirds are left, middle, right as you see the field) */
 export type Report = {
-  formation: [string, string]; reinforcements: [number, number]; snipers: [number, number];
+  formation: [string, string]; reinforcements: [number, number]; guns: [number, number];
   /** seconds each flag was held, left to right: [yours, theirs] */
   held: number[][];
   /** the fallen in each third of the field */
@@ -74,6 +74,10 @@ export type Hooks = {
   whiz: () => void;
   /** a foe's round struck cover, here */
   block: (at: THREE.Vector3) => void;
+  /** a grenade went off here */
+  boom?: (at: THREE.Vector3) => void;
+  /** and yours brought down this many of them */
+  blasted?: (n: number) => void;
 };
 
 export type Enemy = {
@@ -477,7 +481,19 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
 
 /** a team battle's orders to your side: how it moves, and where it fires (null: wherever it likes) */
 /** what the engine needs of a fight: the 1-vs-N battleground and the team battle both have it */
+/** what the commander can order */
+export type Command = "attack" | "defend" | "auto";
+
+/** a mounted machine gun: where its gunner stands, and the way it points at rest (a soldier's heading) */
+export type Mount = { team: number; seat: number; x: number; z: number; rest: number };
+
 export type Fight = {
+  /** the gun within reach of one standing there; take it over, point it, and leave it */
+  gunNear?(x: number, y: number, z: number): Mount | null;
+  man?(m: Mount | null): void;
+  aimGun?(heading: number, pitch: number): void;
+  /** the commander's word; the reply is for the screen */
+  command?(c: Command): News | null;
   begin(s: BattleSetup, limitedAmmo?: boolean): void;
   blockRay(o: THREE.Vector3, d: THREE.Vector3, max: number): number | null;
   clear(): void;
@@ -495,6 +511,8 @@ export type Fight = {
   minimap?(ctx: CanvasRenderingContext2D, w: number, h: number, x: number, z: number, dx: number, dz: number): void;
   report?(): Report;
   winner?(): 0 | 1 | null;
+  /** you throw a grenade from `eye` the way `dir` points */
+  lob?(eye: THREE.Vector3, dir: THREE.Vector3): void;
   /** join the fight: the soldier of your side nearest to you steps out and you take its place and health (null: none left) */
   take?(eye: THREE.Vector3): { x: number; z: number; y: number; hp: number } | null;
   /** step out again: a soldier takes your place with your health */

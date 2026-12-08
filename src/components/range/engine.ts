@@ -6,14 +6,14 @@ import { loadCloud, gunPoints, solidRifle, landmarks as findLandmarks, magPoints
 import { buildOptic, glass, lens, type Hardware, type OpticModel } from "./optics";
 import { createAudio } from "./audio";
 import { createBattle, EYE_CROUCH, EYE_STAND, HEAL_BODY, HEAL_HEAD, PLAYER_HP, WAR_HP, PLAYER_X, PLAYER_Z_MIN, PLAYER_Z_MAX, type BattleSetup, type Enemy, type Fight } from "./battle";
-import type { News, Report } from "./battle";
+import type { Command, Mount, News, Report } from "./battle";
 import { createWar, ARENA_X, WAR_START_Z } from "./war";
 import { floorAt, pushOut, sideZ, HALF_Z, MID_Z } from "./cover";
 import { SOUNDS, modeById, opticById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
 
 export type Phase = "loading" | "armory" | "countdown" | "live" | "paused" | "over";
 export type Hud = {
-  ammo: number; mag: number; score: number; streak: number; mult: number; reloading: boolean; aim: boolean;
+  ammo: number; mag: number; score: number; streak: number; mult: number; reloading: boolean; aim: boolean; /** a mounted gun: none by you, one within reach, or you are on it; and its heat 0 to 100 */ gun: "none" | "near" | "on"; heat: number; /** team battle: grenades in hand */ grenades: number;
   /** seconds left in a timed round; the stopwatch in a clear round */
   time: number;
   /** plates hit, of them the head plates, plates stood up so far, and plates still standing */
@@ -91,6 +91,17 @@ const eInOut = (x: number) => { x = cl(x); return x < 0.5 ? 4 * x * x * x : 1 - 
  * On a touch screen (`touch`) there is no mouse to lock: a thumb drags the view and on-screen buttons
  * fire, aim, reload and pause (see `touchLook`, `trigger`…); the scene is lighter.
  */
+/** a jump's push off and the pull back down (m/s, m/s²): about 0.9 m, enough to clear a low wall */
+const JUMP = 5, FALL = 13.5;
+/** grenades carried, and how long till another (s) */
+const NADES = 4, NADE_BACK = 12;
+/** your mounted gun: seconds between rounds, its cone (radians), and the heat each round adds (1: seized) */
+const MG_EVERY = 0.07, MG_SPREAD = 0.009, MG_HEAT = 0.011;
+/** the commander's keys */
+const ORDERS: Record<string, Command> = { Digit1: "attack", Digit2: "defend", Digit3: "auto" };
+/** as high as the commander may fly (m) */
+const SKY = 150;
+
 export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: Events, touch = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 1.75));
@@ -306,11 +317,12 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (dead) {
       const place = war.take?.(cam.position);
       if (!place) return;
-      dead = false; fell = false; hp = place.hp; px = place.x; pz = place.z; gy = place.y; py = gy + EYE_STAND;
+      jy = jv = 0; grenades = NADES; dead = false; fell = false; hp = place.hp; px = place.x; pz = place.z; gy = place.y; py = gy + EYE_STAND;
       view.pitch = 0;
     } else {
+      leaveGun();
       war.leave?.(px, pz, hp, gy);
-      dead = true; py = 8;
+      dead = true; py = 30; view.pitch = -0.5;
       if (reloading) resetRifle();
     }
     firing = false; aimOn = false; burst = 0; vx = 0; vz = 0; crouchTog = false; stopMoving();
@@ -320,9 +332,86 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   const fv = new THREE.Vector3(), rv = new THREE.Vector3();
   let mapCtx: CanvasRenderingContext2D | null = null, mapIn = 0;
   let gy = 0; // the height underfoot (the headquarters has stairs)
+  // a jump: how far off the ground, and how fast (m, m/s)
+  let jy = 0, jv = 0, rise = false; // (commanding: Space held climbs)
+  const jump = () => { if (inBattle() && !dead && !mount && phase === "live" && jy === 0) { jv = JUMP; crouchTog = false; syncCrouch(); hud(); } };
+  // grenades: how many in hand, and the time to the next one; and the shake of a blast
+  let grenades = NADES, nadeIn = NADE_BACK, throwIn = 0, shake = 0, lastBoom = -1;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** commanding: an order to your side */
+  const command = (c: Command) => {
+    if (!inWar() || !dead || phase !== "live" || endAt >= 0) return;
+    const reply = war.command?.(c);
+    if (reply) ev.news(reply);
+  };
+  // a machine gun on a balcony: the one within reach, the one you are on, its heat and whether it has seized
+  let gunBy: Mount | null = null, mount: Mount | null = null, mgHeat = 0, mgJam = false, mgNext = 0;
+  const leaveGun = () => {
+    if (!mount) return;
+    war.man?.(null);
+    mount = null; firing = false;
+  };
+  const toggleGun = () => {
+    if (!inWar() || dead || phase !== "live" || endAt >= 0) return;
+    if (mount) leaveGun();
+    else if (gunBy) {
+      if (reloading) resetRifle();
+      mount = gunBy; war.man?.(mount);
+      firing = false; aimOn = false; burst = 0; vx = vz = jy = jv = 0; crouchTog = false; stopMoving();
+      view.yaw = mount.rest + Math.PI; view.pitch = -0.12;
+      audio.boltBack(); audio.boltHome();
+    }
+    hud();
+  };
+  /** one round from the mounted gun: along your eye, nearly true, and it never runs dry (it overheats instead) */
+  function mgShot() {
+    stats.shots++;
+    const r = Math.sqrt(Math.random()) * MG_SPREAD, a = Math.random() * Math.PI * 2;
+    dir.set(Math.cos(a) * r, Math.sin(a) * r, -1).normalize().applyQuaternion(cam.quaternion);
+    ray.set(cam.position, dir);
+    ray.far = 400;
+    const hits = ray.intersectObjects([...battle.live(), world.floor, world.berm], false);
+    const wall = battle.blockRay(cam.position, dir, hits[0] ? hits[0].distance : 400);
+    const first = wall === null ? hits[0] : undefined;
+    to.copy(first ? first.point : from.copy(cam.position).addScaledVector(dir, wall ?? 200));
+    if (first?.object.userData.enemy) strike(first.object.userData.enemy as Enemy, first.object.userData.zone as Zone, first.point);
+    else { if (first) targets.puff(first.point, now); streak = 0; }
+    if (first || wall !== null) glow(to, 0xff8a2a, 0.4 + cam.position.distanceTo(to) * 0.02, 0.1, 0.7);
+    cam.getWorldDirection(from);
+    from.multiplyScalar(2).add(cam.position);
+    from.y -= 0.34;
+    glow(from, 0xffb060, 0.5 + Math.random() * 0.3, 0.05, 0.9);
+    const tr = tracers[tracerNext];
+    tracerNext = (tracerNext + 1) % tracers.length;
+    dir.copy(to).sub(from);
+    const len = dir.length();
+    if (len > 1) {
+      dir.divideScalar(len);
+      tr.o.copy(from); tr.d.copy(dir); tr.len = len; tr.t = 0; tr.on = true;
+      tr.m.color.setHex(0xff8a2a);
+      tr.h.material.color.setHex(0xff8a2a).lerp(whiteC, 0.55);
+      tr.l.quaternion.setFromUnitVectors(yAxis, dir);
+      tr.l.position.copy(from); tr.l.scale.setScalar(0.0001);
+      tr.l.visible = true;
+    }
+    audio.shot();
+    battle.alert?.(cam.position);
+    recoil.p += 0.0022; recoil.y += (Math.random() - 0.5) * 0.006;
+    mgHeat = Math.min(1, mgHeat + MG_HEAT);
+    if (mgHeat >= 1) { mgJam = true; audio.dry(); ev.news({ text: "Gun overheated", tone: "them" }); }
+    hud();
+  }
+  const throwNade = () => {
+    if (!inWar() || dead || phase !== "live" || endAt >= 0 || grenades < 1 || now < throwIn) return;
+    grenades--; throwIn = now + 0.7;
+    war.lob?.(cam.position, cam.getWorldDirection(fv));
+    audio.toss();
+    nudge(-0.05, -0.06, 0.4);
+    hud();
+  };
   let px = 0, py = EYE_STAND, vx = 0, crouch = false, crouchTog = false, crouchHold = false, keyL = false, keyR = false, keyF = false, keyB = false, padDir = 0, padZ = 0, pz = 0, vz = 0;
   const syncCrouch = () => { crouch = crouchTog || crouchHold; };
-  const stopMoving = () => { keyL = keyR = keyF = keyB = false; padDir = padZ = 0; crouchHold = false; syncCrouch(); };
+  const stopMoving = () => { rise = false; keyL = keyR = keyF = keyB = false; padDir = padZ = 0; crouchHold = false; syncCrouch(); };
   /** the bench is a firing bench on the range and a wall in the battleground */
   const showBench = (on: boolean) => { for (const o of world.bench) o.visible = on; };
   /** the range's overhead baffles, booth, distance marks and the plates' stands: a team battle is an empty arena */
@@ -330,11 +419,12 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
 
   const setPhase = (p: Phase) => { phase = p; ev.phase(p); };
   const hud = () => ev.hud({
-    ammo, mag: weapon.mag, score, streak, mult: mult(streak), reloading, aim: aimOn,
+    ammo, mag: weapon.mag, score, streak, mult: mult(streak), reloading, aim: aimOn, grenades,
+    gun: mount ? "on" : gunBy ? "near" : "none", heat: Math.round(mgHeat * 100),
     time: isClear(setup) || inBattle() ? played : timeLeft,
     hits: stats.hits, heads: stats.heads, shown: stats.shown, left: targets.up(), shots: stats.shots,
     infinite: isInfinite(setup),
-    battle: inBattle(), hp, hurt: hurtN, hurtDir, foes: battle.left(), kills: battle.kills(), crouch, mates: inWar() ? battle.mates() : -1, spec: dead, commander: inWar() && !fell,
+    battle: inBattle(), hp: Math.ceil(hp), hurt: hurtN, hurtDir, foes: battle.left(), kills: battle.kills(), crouch, mates: inWar() ? battle.mates() : -1, spec: dead, commander: inWar() && !fell,
   });
   const optic = () => opticById(setup.optic);
 
@@ -688,13 +778,20 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   }
   /** a team battle: you go down; your side fights on and you watch from a free camera */
   function goDown() {
+    leaveGun();
     dead = true; fell = true; firing = false; aimOn = false; burst = 0;
     hud();
   }
   const foeHooks = {
-    shot: (d: number, ally?: boolean) => { if (now - lastFoeSnd > 0.045) { lastFoeSnd = now; audio.foe(ally ? d * 1.3 : d); } },
+    shot: (d: number, ally?: boolean) => { if (now - lastFoeSnd > 0.032) { lastFoeSnd = now; audio.foe(ally ? d * 1.3 : d); } },
     hurt: hurtPlayer,
     whiz: () => audio.whiz(),
+    boom: (at: THREE.Vector3) => {
+      const d = at.distanceTo(cam.position);
+      if (now - lastBoom > 0.07) { lastBoom = now; audio.boom(d); }
+      if (!calm) shake = Math.max(shake, Math.max(0, 1 - d / 35));
+    },
+    blasted: (n: number) => { score += n * 100; ev.news({ text: `Your grenade: ${n} down`, tone: "us" }); hud(); },
     block: (at: THREE.Vector3) => { glow(at, 0xff7a33, 0.35 + at.distanceTo(cam.position) * 0.012, 0.09, 0.7); },
   };
 
@@ -864,6 +961,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     battle = inWar() ? war : solo;
     solo.clear(); war.clear();
     px = 0; pz = inWar() ? WAR_START_Z : 0; gy = 0; py = EYE_STAND;
+    mount = gunBy = null; mgHeat = 0; mgJam = false; mgNext = 0;
+    jy = jv = 0; grenades = NADES; nadeIn = NADE_BACK; throwIn = 0; shake = 0; lastBoom = -1;
     // (the battle field is long: thinner haze, so the far side still shows)
     (world.scene.fog as THREE.FogExp2).density = inWar() ? 0.005 : 0.0085;
     world.berm.position.z = inWar() ? MID_Z - HALF_Z - 10 : -FAR - 4; vx = 0; vz = 0; crouchTog = false; stopMoving();
@@ -872,7 +971,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     showFurniture(!inBattle(), !inWar());
     if (inBattle()) battle.begin(setup.battle, !isInfinite(setup));
     // the commander starts above and behind your side, looking down the field
-    if (dead) { py = 52; pz = sideZ(0, 100); view.pitch = -0.45; }
+    if (dead) { py = 80; pz = sideZ(0, 120); view.pitch = -0.6; }
     turn.identity(); spin.x = spin.y = 0; idleT = 99; // back in the armory the rifle sits as built
     timeLeft = Math.max(0, setup.secs); played = 0; endAt = -1; countLeft = 3; lastCount = 4; spawnIn = 0.4;
     targets.reset();
@@ -1001,13 +1100,14 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     hud();
   };
   const setAim = (on: boolean) => {
-    if (on === aimOn) return;
+    if (on === aimOn || (on && mount)) return;
     aimOn = on;
     if (on) { aimDownAt = now; audio.aimIn(setup.optic !== "iron"); nudge(0, -0.015, 0.12); }
     else audio.aimOut();
     hud();
   };
   const pull = () => {
+    if (mount) { if (phase === "live") firing = true; return; }
     if (phase !== "live" || reloading) return;
     firing = true; burst = 0;
     if (ammo === 0) { audio.dry(); reload(); }
@@ -1027,10 +1127,13 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   };
   const onKey = (e: KeyboardEvent) => {
     if (!locked) return;
-    if (e.code === "KeyR" && phase === "live") reload();
+    if (e.code === "KeyR" && phase === "live" && !mount) reload();
+    if (e.code === "KeyE" && !e.repeat) toggleGun();
     if (e.code === "KeyM") toggleMute();
     if (inWar() && !e.repeat) {
       if (e.code === "KeyF") join();
+      const c = ORDERS[e.code];
+      if (c) command(c);
     }
     if (inBattle()) {
       // Ctrl is the crouch: keep the browser from taking Ctrl+D (bookmark), Ctrl+A and the like while it is held
@@ -1040,10 +1143,13 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       if (e.code === "KeyW" || e.code === "ArrowUp") keyF = true;
       if (e.code === "KeyS" || e.code === "ArrowDown") keyB = true;
       if ((e.code === "ControlLeft" || e.code === "ControlRight" || e.code === "ShiftLeft" || e.code === "ShiftRight") && !crouchHold) { crouchHold = true; syncCrouch(); hud(); }
+      if (e.code === "Space") { e.preventDefault(); if (dead) rise = true; else if (!e.repeat) jump(); }
+      if (e.code === "KeyG" && !e.repeat) throwNade();
       if (e.code === "KeyC" && !e.repeat && phase === "live") { crouchTog = !crouchTog; syncCrouch(); hud(); }
     }
   };
   const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === "Space") rise = false;
     if (e.code === "KeyA" || e.code === "ArrowLeft") keyL = false;
     if (e.code === "KeyD" || e.code === "ArrowRight") keyR = false;
     if (e.code === "KeyW" || e.code === "ArrowUp") keyF = false;
@@ -1159,8 +1265,20 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
           px += (rv.x * fx + fv.x * ff) * k; pz += (rv.z * fx + fv.z * ff) * k; py += fv.y * ff * k;
           pz = Math.max(MID_Z - HALF_Z, Math.min(MID_Z + HALF_Z, pz));
           px = Math.max(-ARENA_X, Math.min(ARENA_X, px));
-          py = Math.max(1.2, Math.min(45, py));
+          // Space straight up, Ctrl or Shift straight down
+          py += ((rise ? 1 : 0) - (crouchHold ? 1 : 0)) * 30 * dt;
+          py = Math.max(1.2, Math.min(SKY, py));
+        } else if (mount) {
+          px = mount.x - Math.sin(mount.rest) * 0.25; pz = mount.z - Math.cos(mount.rest) * 0.25;
+          vx = vz = jy = jv = 0;
         } else {
+          // the jump falls back, and grenades come back one at a time
+          if (jy > 0 || jv > 0) {
+            jv -= FALL * dt;
+            jy = Math.max(0, jy + jv * dt);
+            if (jy === 0) { jv = 0; nudge(0, -0.03, 0.15); }
+          }
+          if (inWar() && grenades < NADES && (nadeIn -= dt) <= 0) { nadeIn = NADE_BACK; grenades++; }
           // strafe along the line (slower crouched), and the eye drops or rises with the crouch; in a team battle the arena is open
           const open = inWar(), xLim = open ? ARENA_X - 2 : PLAYER_X, zLo = open ? MID_Z - HALF_Z + 1 : PLAYER_Z_MIN, zHi = open ? MID_Z + HALF_Z - 1 : PLAYER_Z_MAX;
           const ix = Math.max(-1, Math.min(1, (keyR ? 1 : 0) - (keyL ? 1 : 0) + padDir));
@@ -1184,12 +1302,13 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
           // forward and back: up to just behind the walls, and a few metres back
           pz = Math.max(zLo, Math.min(zHi, pz + vz * dt));
           if (pz <= zLo || pz >= zHi) vz = 0;
-          if (open) { const at = { x: px, z: pz }; pushOut(at, wasX, wasZ, 0.4, 0, gy); px = at.x; pz = at.z; gy = floorAt(px, pz, gy); }
+          if (open) { const at = { x: px, z: pz }; pushOut(at, wasX, wasZ, 0.4, 0, gy + jy); px = at.x; pz = at.z; gy = floorAt(px, pz, gy); }
         }
-        cam.position.set(px, py, pz);
+        cam.position.set(px, py + (dead ? 0 : jy), pz);
         battle.update(dt, now, cam.position, foeHooks, dead ? 0 : Math.max(Math.abs(vx) / 5, Math.abs(vz) / 4), !dead);
         if (inWar()) {
           for (const n of battle.news?.() ?? []) ev.news(n);
+          gunBy = dead || mount ? null : battle.gunNear?.(px, gy, pz) ?? null;
           if (mapCtx && (mapIn -= dt) <= 0) {
             mapIn = 0.2;
             cam.getWorldDirection(fv);
@@ -1208,7 +1327,15 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (running) {
       // full auto while the trigger is held
       const interval = 60 / weapon.rpm;
-      if (firing && phase === "live" && !reloading && ammo > 0 && !dead) {
+      if (mount) {
+        // (it cools while you hold your fire; seized, it has to cool right down first)
+        if (firing && phase === "live" && !mgJam) {
+          if (mgNext < now) mgNext = now;
+          while (mgNext <= now && !mgJam) { mgShot(); mgNext += MG_EVERY; }
+        } else mgHeat = Math.max(0, mgHeat - dt * 0.3);
+        if (mgJam && mgHeat < 0.35) mgJam = false;
+      } else if (mgHeat > 0) mgHeat = Math.max(0, mgHeat - dt * 0.3);
+      if (!mount && firing && phase === "live" && !reloading && ammo > 0 && !dead) {
         if (nextShot < now) nextShot = now;
         while (nextShot <= now && ammo > 0) { shoot(); nextShot += interval; if (weapon.auto === false) { firing = false; break; } }
         if (ammo === 0) firing = false;
@@ -1305,10 +1432,23 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       const breathe = adsT * (mag ? 0.00028 * mag : 0.00015);
       cam.rotation.set(view.pitch + recoil.p - rl.dip * 0.28 + Math.sin(now * 1.3) * breathe, view.yaw + recoil.y + Math.sin(now * 0.7) * breathe * 0.8, 0);
     }
+    if (mount) {
+      // the gun swings only so far either way
+      const mid = mount.rest + Math.PI, off = Math.atan2(Math.sin(view.yaw - mid), Math.cos(view.yaw - mid));
+      view.yaw = mid + THREE.MathUtils.clamp(off, -1.5, 1.5);
+      view.pitch = THREE.MathUtils.clamp(view.pitch, -0.7, 0.3);
+      war.aimGun?.(view.yaw + recoil.y - Math.PI, view.pitch + recoil.p);
+    }
     // the eye: where the shooter has strafed to, and how low the crouch has brought it
     if (!dead) py += ((inWar() ? gy : 0) + (inBattle() && crouch ? EYE_CROUCH : EYE_STAND) - py) * Math.min(1, dt * 12);
-    rig.visible = !dead;
-    cam.position.set(px, py, pz);
+    rig.visible = !dead && !mount;
+    if (inWar()) (world.scene.fog as THREE.FogExp2).density = dead ? THREE.MathUtils.lerp(0.005, 0.0018, THREE.MathUtils.clamp((py - 20) / 70, 0, 1)) : 0.005;
+    cam.position.set(px, py + (dead ? 0 : jy), pz);
+    if (shake > 0.01) {
+      const k = shake * shake * 0.045;
+      cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k; cam.rotation.z = (Math.random() - 0.5) * k;
+      shake *= Math.exp(-dt * 5);
+    }
     cam.updateMatrixWorld();
     poseRig(dt);
     if (sight?.glass) {
@@ -1375,6 +1515,10 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     /** the phone's stick: x right, y back (both -1 to 1, 0 at rest) */
     stick(x: number, y: number) { padDir = x; padZ = y; },
     join,
+    jump,
+    grenade: throwNade,
+    toggleGun,
+    command,
     /** on a phone: the crouch button toggles */
     toggleCrouch() { if (inBattle() && phase === "live") { crouchTog = !crouchTog; syncCrouch(); hud(); } },
     /** back to the rifle on display */
@@ -1383,7 +1527,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       firing = false; aimOn = false;
       resetRifle();
       coolDown();
-      solo.clear(); war.clear(); dead = false;
+      solo.clear(); war.clear(); dead = false; mount = gunBy = null;
       px = 0; pz = 0; vx = 0; vz = 0; crouchTog = false; stopMoving(); // back at the bench, standing
       showBench(true);
       showFurniture(true);

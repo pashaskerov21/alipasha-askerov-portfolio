@@ -55,6 +55,53 @@ export function createAudio() {
     for (const u of raw.keys()) void decode(u);
   };
 
+  /**
+   * A gunshot worked out sample by sample: the snap, the blast, the low punch, then two echoes and the rumble after;
+   * driven into soft clipping so it hits hard. A few takes of each, so a burst does not repeat itself.
+   */
+  type Gun = { body: number; crack: number; thump: number; decay: number; tail: number };
+  const takes = new Map<Gun, AudioBuffer[]>();
+  const render = (c: AudioContext, g: Gun) => {
+    const rate = c.sampleRate, len = Math.floor(rate * (0.35 + g.decay * 1.6)), buf = c.createBuffer(1, len, rate), d = buf.getChannelData(0);
+    const pole = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / rate);
+    const kb = pole(g.body * (1.6 + Math.random() * 0.6)), kt = pole(420 + Math.random() * 160), echo = Math.floor(rate * (0.07 + Math.random() * 0.03));
+    let lo = 0, low = 0, phase = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / rate, n = Math.random() * 2 - 1;
+      lo += (n - lo) * kb;
+      low += (n - low) * kt;
+      phase += (2 * Math.PI * (45 + g.thump * 1.3 * Math.exp(-t / 0.03))) / rate;
+      let v = n * g.crack * 2.4 * Math.exp(-t / 0.004) + lo * 2.6 * Math.exp(-t / (g.decay * 0.22)) + Math.sin(phase) * 0.9 * Math.exp(-t / (g.decay * 0.35));
+      v += low * g.tail * 5 * Math.exp(-t / (g.decay * 0.9)) * Math.min(1, t / 0.02);
+      d[i] = Math.tanh(v * 1.7);
+    }
+    for (let i = len - 1; i >= echo; i--) d[i] += d[i - echo] * 0.2 + (i >= echo * 2 ? d[i - echo * 2] * 0.1 : 0);
+    let peak = 0;
+    for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+    for (let i = 0; i < len; i++) d[i] *= (0.95 / peak) * Math.min(1, (len - i) / (rate * 0.05));
+    return buf;
+  };
+  /** one shot of `g`: duller through `cutoff` the farther off, `delay` s late */
+  const bang = (g: Gun, gain: number, cutoff = 0, delay = 0) => {
+    if (!ctx || !master) return;
+    let set = takes.get(g);
+    if (!set) takes.set(g, (set = Array.from({ length: 4 }, () => render(ctx!, g))));
+    const s = ctx.createBufferSource();
+    s.buffer = set[Math.floor(Math.random() * set.length)];
+    s.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const v = ctx.createGain();
+    v.gain.value = gain;
+    if (cutoff) {
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass"; f.frequency.value = cutoff; f.Q.value = 0.5;
+      s.connect(f).connect(v).connect(master);
+    } else s.connect(v).connect(master);
+    s.start(ctx.currentTime + delay);
+  };
+  const FOE: Gun = { body: 1700, crack: 0.55, thump: 110, decay: 0.24, tail: 0.18 };
+
+  const BOOM: Gun = { body: 380, crack: 0.45, thump: 62, decay: 0.95, tail: 0.5 };
+
   const env = (g: GainNode, t: number, peak: number, decay: number) => {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(peak, t + 0.002);
@@ -106,14 +153,10 @@ export function createAudio() {
     shot() {
       if (sample(files.shot, 1.15)) return;
       const v = voice;
-      hiss("lowpass", v.body * (0.85 + Math.random() * 0.3), 0.7, 0.9, v.decay);
-      hiss("highpass", 2600, 0.5, v.crack, 0.05);
-      tone(v.thump, 0.8, v.decay * 0.75, 0, "sine", v.thump * 0.33);
+      bang(v, 1.1);
       hiss("bandpass", v.mech * (0.95 + Math.random() * 0.1), 4, 0.2, 0.035, 0.012);
       if (v.ring) tone(v.ring, 0.05, 0.12, 0.015, "triangle", v.ring * 0.97);
       if (v.rattle) hiss("highpass", 5200, 1, 0.07, 0.03, 0.03 + Math.random() * 0.03);
-      // the report coming back off the berm
-      hiss("lowpass", 700, 0.5, v.tail, v.decay * 1.6, 0.09);
     },
     dry() { if (sample(files.dry, 0.7)) return; hiss("bandpass", 3200, 5, 0.35, 0.03); },
     /** the rifle comes up to the eye: cloth, and a tick of steel on a scope's mount */
@@ -153,14 +196,18 @@ export function createAudio() {
       hiss("lowpass", 900, 0.7, 0.45, 0.14);
       hiss("highpass", 3200, 0.8, 0.12, 0.05);
     },
-    /** a foe's shot: a flat crack, later and quieter the farther it is */
+    /** a foe's shot: a crack, later and quieter the farther it is */
     foe(dist: number) {
-      const g = Math.max(0.05, 0.26 * (1 - Math.min(0.8, dist / 110))), at = Math.min(0.2, dist / 343);
-      hiss("lowpass", 1500 * (0.9 + Math.random() * 0.2), 0.7, g, 0.16, at);
-      hiss("highpass", 2800, 0.5, g * 0.5, 0.05, at);
-      tone(105, g * 0.7, 0.14, at, "sine", 45);
-      hiss("lowpass", 650, 0.5, g * 0.3, 0.3, at + 0.08);
+      bang(FOE, Math.max(0.05, 0.6 / (1 + dist / 20)), Math.max(550, 11000 / (1 + dist / 12)), Math.min(0.3, dist / 343));
     },
+    /** a grenade goes off: the blast, deeper and duller the farther, and bits raining down if it was near */
+    boom(dist: number) {
+      const at = Math.min(0.35, dist / 343);
+      bang(BOOM, Math.max(0.1, 1.5 / (1 + dist / 18)), Math.max(300, 6000 / (1 + dist / 10)), at);
+      if (dist < 30) for (let i = 0; i < 6; i++) hiss("highpass", 2000 + Math.random() * 3000, 1, 0.08 * (1 - dist / 30), 0.04, at + 0.15 + Math.random() * 0.6);
+    },
+    /** your arm swings and the lever flies off */
+    toss() { hiss("bandpass", 600, 0.8, 0.25, 0.2); hiss("bandpass", 3800, 8, 0.25, 0.02, 0.02); },
     /** a round snaps past your head */
     whiz() {
       hiss("bandpass", 3400, 3, 0.2, 0.12);

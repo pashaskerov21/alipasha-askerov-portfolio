@@ -7,43 +7,57 @@ export type FormationId = "line" | "center" | "left" | "right" | "pincer" | "wav
 export type Formation = { id: FormationId; label: string; lanes: [number, number, number]; note: string };
 
 export const FORMATIONS: Formation[] = [
-  { id: "line", label: "Even line", lanes: [60, 80, 60], note: "Everyone advances together" },
-  { id: "center", label: "Centre push", lanes: [40, 120, 40], note: "The middle goes first, the flanks follow" },
-  { id: "left", label: "Left hook", lanes: [120, 50, 30], note: "Weight on the left, round to the side door" },
-  { id: "right", label: "Right hook", lanes: [30, 50, 120], note: "Weight on the right, round to the side door" },
-  { id: "pincer", label: "Pincer", lanes: [90, 20, 90], note: "Both flanks at once" },
-  { id: "waves", label: "Waves", lanes: [60, 80, 60], note: "Three waves, 20 seconds apart" },
-  { id: "defend", label: "Counter", lanes: [60, 80, 60], note: "Hold for a minute, then attack" },
-  { id: "turan", label: "Turan", lanes: [55, 90, 55], note: "The centre feigns a retreat, then both wings close in a crescent" },
+  { id: "line", label: "Even line", lanes: [90, 110, 90], note: "Everyone advances together" },
+  { id: "center", label: "Centre push", lanes: [80, 130, 80], note: "The middle goes first, the flanks follow" },
+  { id: "left", label: "Left hook", lanes: [130, 100, 60], note: "Weight on the left, round to the side door" },
+  { id: "right", label: "Right hook", lanes: [60, 100, 130], note: "Weight on the right, round to the side door" },
+  { id: "pincer", label: "Pincer", lanes: [120, 50, 120], note: "Both flanks at once" },
+  { id: "waves", label: "Waves", lanes: [90, 110, 90], note: "Three waves, 20 seconds apart" },
+  { id: "defend", label: "Counter", lanes: [90, 110, 90], note: "Hold for a minute, then attack" },
+  { id: "turan", label: "Turan", lanes: [80, 130, 80], note: "The centre feigns a retreat, then both wings close in a crescent" },
 ];
 
-/** the headquarters' own 70 (50 in the building, 20 round it): x across, l from its front wall, `up` on a balcony */
-export const GARRISON: { x: number; l: number; up?: boolean; sniper?: boolean }[] = [
+/** the headquarters' own 120 (in the building and round it), six of them on machine guns: x across, l from its front wall, `up` on a balcony */
+export const GARRISON: { x: number; l: number; up?: boolean; mg?: boolean }[] = [
   ...[-9.5, -6.5, 6.5, 9.5].map((x) => ({ x, l: -4.8 })), // behind the sandbags
   { x: -1.2, l: 6 }, { x: 1.2, l: 6 }, { x: -11, l: 3 }, { x: 11, l: 3 }, // the hall
   { x: -3, l: 16 }, { x: 3, l: 16 }, // the command room
   ...[-7.5, -2.5, 2.5, 7.5].map((x) => ({ x, l: -2.2, up: true })), // the front balcony
-  ...[-12.5, -5.5, 5.5, 12.5].map((x) => ({ x, l: -2.4, up: true, sniper: true })), // its four snipers
+  ...[-12.5, -5.5, 5.5, 12.5].map((x) => ({ x, l: -2.4, up: true, mg: true })), // four machine guns on it
   { x: -16.8, l: 7, up: true }, { x: -16.8, l: 13, up: true }, { x: 16.8, l: 7, up: true }, { x: 16.8, l: 13, up: true },
   // round the building: 8 in front, 4 down each side, and 4 more up on the front balcony
   ...[-23, -20, -17, -14, 14, 17, 20, 23].map((x) => ({ x, l: -6.5 })),
   ...[-22, 22].flatMap((x) => [3, 6, 13, 16].map((l) => ({ x, l }))),
   ...[-10, 10].map((x) => ({ x, l: -2.2, up: true })),
-  // 30 more defenders: a second row on the balconies, then the rooms of both storeys
-  ...[-13.8, -8.7, -4, -1, 1, 4, 8.7, 13.8].map((x) => ({ x, l: -1.1, up: true })),
+  // 30 more defenders: between those along the front rail (one row, so no gunner stands in another's way), then the rooms
+  ...[-13.8, -8.7, -4, -1, 1, 4, 8.7, 13.8].map((x) => ({ x, l: -2.3, up: true })),
   ...[-16.8, 16.8].flatMap((x) => [4.5, 10, 15.5].map((l) => ({ x, l, up: true }))),
   ...[-9.5, 9.5].map((x) => ({ x, l: 1.4, up: true })), // upstairs, at the doors to the front balcony
   ...[-4, 4].map((x) => ({ x, l: 3, up: true })),
   ...[-13.4, 13.4].map((x) => ({ x, l: 7.5, up: true })), // and to the side ones
   ...[-12, -8.5, -4.5, 4.5, 8.5, 12].map((x) => ({ x, l: 2.5 })), // downstairs, behind the front wall
   ...[-4, 4].flatMap((x) => [14, 18].map((l) => ({ x, l }))), // the command room
+  // a machine gun on each side balcony
+  ...[-16.8, 16.8].map((x) => ({ x, l: 8.7, up: true, mg: true })),
+  // an outer line before the front, along the sides and behind, by the back door
+  ...[-19, -17, -15, -13, -11, -9, -7, -5, 5, 7, 9, 11, 13, 15, 17, 19].map((x) => ({ x, l: -12 })),
+  ...[-26.5, 26.5].flatMap((x) => [4, 7, 13, 16].map((l) => ({ x, l }))),
+  ...[-14, -11, -8, -5, 5, 8, 11, 14].map((x) => ({ x, l: 23.5 })),
+  // and more at every wall inside
+  ...[-13.6, -7, 7, 13.6].map((x) => ({ x, l: 1.4 })),
+  ...[-7.5, 7.5].flatMap((x) => [10, 13].map((l) => ({ x, l }))),
+  ...[-3, 3].map((x) => ({ x, l: 10 })),
+  ...[-11, -7, -2, 2, 7, 11].map((x) => ({ x, l: 5.5, up: true })),
 ];
 export const REAR = 30;
+/** a place out on a balcony: each has a machine gun fixed to it, that stays when its gunner falls */
+export const onBalcony = (p: (typeof GARRISON)[number]) => !!p.up && (p.l < 0 || Math.abs(p.x) > 15);
+for (const p of GARRISON) p.mg = onBalcony(p);
 /** more on the ground floor, to go up and take the place of whoever falls on a balcony */
-export const SPARES: { x: number; l: number }[] = [-10, -7.5, -5.5, -3.5, -1.2, 1.2, 3.5, 5.5, 7.5, 10].map((x) => ({ x, l: 3.8 }));
+export const SPARES: { x: number; l: number }[] = [3.8, 5.4].flatMap((l) => [-10, -7.5, -5.5, -3.5, -1.2, 1.2, 3.5, 5.5, 7.5, 10].map((x) => ({ x, l })));
 /** waiting on the ground floor: they take over the rear walls when the rear line leaves, then follow it */
-export const RESERVE: { x: number; l: number }[] = Array.from({ length: 30 }, (_, i) => ({ x: -12 + (i % 10) * 2.65, l: 7.4 + Math.floor(i / 10) * 1.6 }));
-export const ATTACKERS = 200;
+export const RESERVE: { x: number; l: number }[] = Array.from({ length: 50 }, (_, i) => ({ x: -12 + (i % 13) * 2, l: 7.2 + Math.floor(i / 13) * 1.2 }));
+export const ATTACKERS = 290;
 /** each side, all told */
 export const SIDE = ATTACKERS + REAR + GARRISON.length + RESERVE.length + SPARES.length;
 
