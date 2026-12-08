@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { rayBoxes } from "./cover";
 import { sideX } from "./world";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { AIR, createTracers, SOLID } from "./fx";
 
 /**
  * Battleground: the foes. A pool of soldiers runs out of the far end of the range at the shooter and fires back.
@@ -12,7 +14,17 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export type Aim = "rookie" | "veteran" | "elite";
 /** 1 vs `total`; `alive` is how many are on the field at once; `aim` how well they shoot */
-export type BattleSetup = { total: number; alive: number; aim: Aim; /** a team battle: `total` a side, you one of yours */ war?: boolean; /** a team battle: your side's size, you one of it (`total` is theirs) */ mine?: number; /** a team battle you start as the commander: out of the fight, with a free camera, until you join it */ watch?: boolean };
+/** a line about the battle for the screen: good for you, bad for you, or neither */
+export type News = { text: string; tone: "us" | "them" | "info" };
+/** a team battle told in numbers (pairs are [yours, theirs]; thirds are left, middle, right as you see the field) */
+export type Report = {
+  formation: [string, string]; reinforcements: [number, number]; snipers: [number, number];
+  /** seconds each flag was held, left to right: [yours, theirs] */
+  held: number[][];
+  /** the fallen in each third of the field */
+  fallen: [[number, number, number], [number, number, number]];
+};
+export type BattleSetup = { total: number; alive: number; aim: Aim; /** the headquarters battle */ war?: boolean; /** the headquarters battle: how your attackers are laid out */ formation?: import("./formations").FormationId; /** a team battle you start as the commander: out of the fight, with a free camera, until you join it */ watch?: boolean };
 
 export const PLAYER_HP = 100;
 export const ENEMY_HP = 10;
@@ -40,8 +52,6 @@ const WALLS = [
 const BLOCKERS = WALLS;
 export const COUNTS = [25, 50, 75] as const;
 export const ALIVES = [8, 12, 18] as const;
-/** team battle: each side's size (you one of yours) */
-export const WAR_SIZES = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
 /**
  * How the foes fight. `hit` scales the chance that a round aimed at you lands, `rate` how soon they fire again,
  * `speed` how fast they run, `rush` the share that charge you down to a few metres.
@@ -91,11 +101,11 @@ export type Enemy = {
   /** its way of moving for now (an index into the team battle's list) and the seconds left of it */
   mv: number; mvT: number;
   /** the team battle: until this moment of the round it has heard you and knows where you are */
-  heard: number;
+  heard: number; /** height of its feet (the headquarters has an upper floor) */ y?: number;
 };
 
 const POOL = 24; // the most that can stand at once (more than the largest of ALIVES)
-const TRACER_SPEED = 230, TRACER_TAIL = 7; // m/s as drawn · m of streak behind the head
+const TRACER_SPEED = 230; // m/s as drawn · m of streak behind the head
 const SPAWN_NEAR = 38, SPAWN_FAR = 72;
 const FOE_MAG = 30; // a foe's magazine when ammo is limited: it fires 30, then changes it
 const FOE_RELOAD = 2.6; // seconds, at the aim's base rate
@@ -204,10 +214,10 @@ export function createKit(scene: THREE.Scene) {
   const edges = new Map<THREE.BufferGeometry, THREE.EdgesGeometry>();
   const edgesOf = (g: THREE.BufferGeometry) => { let e = edges.get(g); if (!e) { e = new THREE.EdgesGeometry(g, 25); edges.set(g, e); } return e; };
   /** a vertex-coloured mesh with its outline */
-  const piece = (geo: THREE.BufferGeometry, edge: THREE.BufferGeometry, parent: THREE.Object3D, y = 0) => {
+  const piece = (geo: THREE.BufferGeometry, edge: THREE.BufferGeometry, parent: THREE.Object3D, y = 0, outline = true) => {
     const m = new THREE.Mesh(geo, bodyMat);
     m.position.y = y;
-    m.add(new THREE.LineSegments(edge, bodyEdge));
+    if (outline) m.add(new THREE.LineSegments(edge, bodyEdge));
     parent.add(m);
     return m;
   };
@@ -221,21 +231,21 @@ export function createKit(scene: THREE.Scene) {
     const legL = new THREE.Group(), legR = new THREE.Group();
     legL.position.set(-0.11, 0.84, 0); legR.position.set(0.11, 0.84, 0);
     root.add(legL, legR);
-    const legMeshL = piece(set.leg, set.edges.leg, legL), legMeshR = piece(set.leg, set.edges.leg, legR);
-    const torso = piece(set.torso, set.edges.torso, root, 1.14);
-    const head = piece(set.head, set.edges.head, root);
+    const legMeshL = piece(set.leg, set.edges.leg, legL, 0, !detached), legMeshR = piece(set.leg, set.edges.leg, legR, 0, !detached);
+    const torso = piece(set.torso, set.edges.torso, root, 1.14, !detached);
+    const head = piece(set.head, set.edges.head, root, 0, !detached);
     // the arms and the rifle, levelled at the shooter
     const aimG = new THREE.Group();
     aimG.position.set(0, 1.2, 0.12);
     root.add(aimG);
-    piece(set.aim, set.edges.aim, aimG);
+    piece(set.aim, set.edges.aim, aimG, 0, !detached);
     const flash = new THREE.Sprite(flashMat);
     flash.position.copy(MUZZLE).add(new THREE.Vector3(0, 0, 0.06));
     flash.visible = false;
     root.add(flash);
     if (!detached) scene.add(root);
     const hits = [head, torso, legMeshL, legMeshR];
-    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0, mag: FOE_MAG, reload: 0, team, tgt: null, tp: false, reT: 0, mv: 8, mvT: 0, heard: 0 };
+    const e: Enemy = { root, head, torso, legL, legR, aimG, hits, flash, alive: false, hp: 0, x: 0, z: -60, dist: 60, stop: 15, speed: 5, amp: 1, w: 1, ph: 0, t: 0, fireIn: 1, burstLeft: 0, flashT: 0, kick: 0, mag: FOE_MAG, reload: 0, team, tgt: null, tp: false, reT: 0, mv: 8, mvT: 0, heard: 0, y: 0 };
     head.userData = { enemy: e, zone: "head" };
     for (const m of hits) if (m !== head) m.userData = { enemy: e, zone: "body" };
     return e;
@@ -270,47 +280,10 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
   });
   scene.add(cover);
 
-  /**
-   * How far along a ray (from `o` along unit `d`, up to `max` m) it first meets cover, or null. A round passes over
-   * a wall if it is higher than the wall there, and is stopped if it is lower or drops onto the top.
-   */
-  function blockRay(o: THREE.Vector3, d: THREE.Vector3, max: number): number | null {
-    let best: number | null = null;
-    for (const b of BLOCKERS) {
-      let t0 = 0, t1 = max;
-      const lo = [b.x - b.w / 2, b.z - b.d / 2], hi = [b.x + b.w / 2, b.z + b.d / 2], po = [o.x, o.z], pd = [d.x, d.z];
-      let miss = false;
-      for (let k = 0; k < 2; k++) {
-        if (Math.abs(pd[k]) < 1e-9) { if (po[k] < lo[k] || po[k] > hi[k]) miss = true; continue; }
-        let a = (lo[k] - po[k]) / pd[k], c = (hi[k] - po[k]) / pd[k];
-        if (a > c) [a, c] = [c, a];
-        t0 = Math.max(t0, a); t1 = Math.min(t1, c);
-      }
-      if (miss || t0 > t1) continue;
-      const y0 = o.y + d.y * t0, y1 = o.y + d.y * t1;
-      let t: number | null = null;
-      if (y0 < b.h) t = t0;
-      else if (y1 < b.h) t = t0 + ((y0 - b.h) / (y0 - y1)) * (t1 - t0);
-      if (t !== null && (best === null || t < best)) best = t;
-    }
-    return best;
-  }
+  const blockRay = (o: THREE.Vector3, d: THREE.Vector3, max: number) => rayBoxes(BLOCKERS, o, d, max);
 
-  // the foes' tracers: red streaks that fly at the shooter (slowly enough to see them coming)
-  const tracerGeo = (() => {
-    const g = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
-    const p = g.attributes.position, c = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) c.fill(p.getY(i) > 0 ? 2.2 : 0, i * 3, i * 3 + 3);
-    return g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-  })();
-  const tracerMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const tracers = Array.from({ length: touch ? 36 : 56 }, () => {
-    const l = new THREE.Mesh(tracerGeo, tracerMat);
-    l.frustumCulled = false; l.visible = false;
-    scene.add(l);
-    return { l, o: new THREE.Vector3(), d: new THREE.Vector3(), len: 0, t: 0, on: false };
-  });
-  let tracerNext = 0;
+  // the foes' tracers: red rounds that fly at the shooter (slowly enough to see them coming)
+  const tracers = createTracers(scene, touch ? 36 : 56, TRACER_SPEED);
   /** rounds in the air that reach the shooter: when, from where, and whether they land (else they snap past) */
   const pending: { at: number; from: THREE.Vector3; hit: boolean }[] = [];
 
@@ -319,7 +292,7 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
   let limited = false;
   let cfg: BattleSetup = { total: 50, alive: 12, aim: "veteran" };
   let spawned = 0, alive = 0, kills = 0, spawnIn = 0;
-  const yAxis = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3(), aimAt = new THREE.Vector3(), muzzle = new THREE.Vector3(), dir = new THREE.Vector3();
+  const tv = new THREE.Vector3(), aimAt = new THREE.Vector3(), muzzle = new THREE.Vector3(), dir = new THREE.Vector3();
 
   function spawnOne() {
     const e = list.find((x) => !x.alive);
@@ -374,12 +347,8 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
       tv.copy(muzzle).addScaledVector(dir, wall);
       hooks.block(tv);
     } else if (!hit) len += 30; // a miss flies on past
-    const tr = tracers[tracerNext];
-    tracerNext = (tracerNext + 1) % tracers.length;
-    tr.o.copy(muzzle); tr.d.copy(dir); tr.len = len; tr.t = 0; tr.on = true;
-    tr.l.quaternion.setFromUnitVectors(yAxis, dir);
-    tr.l.position.copy(muzzle); tr.l.scale.setScalar(0.0001);
-    tr.l.visible = true;
+    // (no flash on a round that reaches your face)
+    tracers.fire(muzzle, dir, len, 0xff3a2a, wall !== null && len === wall ? SOLID : AIR);
     if (hit || close) pending.push({ at: now + travel / TRACER_SPEED, from: e.root.position.clone(), hit });
     e.flash.visible = true; e.flashT = 0.06; e.kick = 1;
     e.flash.scale.setScalar(0.45 + e.dist * 0.012);
@@ -437,7 +406,7 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
   const reset = () => {
     pending.length = 0;
     for (const e of list) { e.alive = false; e.root.visible = false; e.flash.visible = false; }
-    for (const t of tracers) { t.on = false; t.l.visible = false; }
+    tracers.clear();
     cover.visible = false;
   };
 
@@ -459,16 +428,7 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
       if (spawnIn <= 0 && spawned < cfg.total && alive < cfg.alive) { spawnOne(); spawnIn = 0.12 + Math.random() * 0.4; }
       for (const e of list) if (e.alive) step(e, dt, now, eye, hooks, moving);
 
-      for (const t of tracers) {
-        if (!t.on) continue;
-        t.t += dt;
-        const travel = TRACER_SPEED * t.t, head = Math.min(travel, t.len), tail = Math.max(0, travel - TRACER_TAIL);
-        if (tail >= t.len) { t.on = false; t.l.visible = false; continue; }
-        tv.copy(t.o).addScaledVector(t.d, (head + tail) / 2);
-        const r = 0.006 + eye.distanceTo(tv) * 0.0009;
-        t.l.position.copy(tv);
-        t.l.scale.set(r, Math.max(head - tail, 0.01), r);
-      }
+      tracers.update(dt, eye);
       // rounds that reach the shooter
       for (let i = pending.length - 1; i >= 0; i--) {
         // (a hit can end the round and clear this list: look again each time)
@@ -507,33 +467,15 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
     matesOf: () => 0,
     dispose() {
       for (const e of list) scene.remove(e.root);
-      for (const t of tracers) scene.remove(t.l);
+      tracers.dispose();
       scene.remove(cover);
       wallGeos.forEach((g) => g.dispose());
       kit.dispose();
-      [tracerGeo, tracerMat].forEach((d) => d.dispose());
     },
   };
 }
 
 /** a team battle's orders to your side: how it moves, and where it fires (null: wherever it likes) */
-export type March = "free" | "attack" | "hold" | "follow" | "back" | "left" | "right";
-export type Sector = "left" | "center" | "right";
-export const MARCHES: { id: March; label: string; key: string }[] = [
-  { id: "attack", label: "Attack", key: "1" },
-  { id: "hold", label: "Hold", key: "2" },
-  { id: "follow", label: "Follow", key: "3" },
-  { id: "back", label: "Fall back", key: "4" },
-  { id: "left", label: "Go left", key: "Q" },
-  { id: "right", label: "Go right", key: "E" },
-  { id: "free", label: "At will", key: "5" },
-];
-export const SECTORS: { id: Sector; label: string; key: string }[] = [
-  { id: "left", label: "Left", key: "Z" },
-  { id: "center", label: "Centre", key: "X" },
-  { id: "right", label: "Right", key: "V" },
-];
-
 /** what the engine needs of a fight: the 1-vs-N battleground and the team battle both have it */
 export type Fight = {
   begin(s: BattleSetup, limitedAmmo?: boolean): void;
@@ -547,12 +489,15 @@ export type Fight = {
   mates(): number; matesOf(): number;
   /** you fired from here: whoever is near enough hears it */
   alert?(eye: THREE.Vector3): void;
-  /** your orders: the sectors are measured from where you stand and look (`yaw`) as you give them */
-  /** `moved`: the way of moving was ordered just now (left and right go a stretch further each time) */
-  command?(march: March, sector: Sector | null, eye: THREE.Vector3, yaw: number, moved?: boolean): void;
+  /** the side that has taken the other's headquarters, if one has */
+  /** team battle: what has happened since last asked, the field as a small map, and how it went */
+  news?(): News[];
+  minimap?(ctx: CanvasRenderingContext2D, w: number, h: number, x: number, z: number, dx: number, dz: number): void;
+  report?(): Report;
+  winner?(): 0 | 1 | null;
   /** join the fight: the soldier of your side nearest to you steps out and you take its place and health (null: none left) */
-  take?(eye: THREE.Vector3): { x: number; z: number; hp: number } | null;
+  take?(eye: THREE.Vector3): { x: number; z: number; y: number; hp: number } | null;
   /** step out again: a soldier takes your place with your health */
-  leave?(x: number, z: number, hp: number): void;
+  leave?(x: number, z: number, hp: number, y?: number): void;
   dispose(): void;
 };

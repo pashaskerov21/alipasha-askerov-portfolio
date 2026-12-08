@@ -73,10 +73,6 @@
 .spec dd i { font-style: normal; color: var(--dim); font-size: 12px; }
 .opt { display: grid; gap: 10px; }
 .opt div { display: flex; }
-/* ten team sizes do not fit one row: two rows of five */
-.opt div.sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-.opt div.sizes button + button { border-left: 1px solid var(--line); }
-.opt div.sizes button[aria-pressed="true"] { border-color: var(--fg); }
 .opt p { font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: 0.06em; color: var(--dim); }
 .opt button {
   flex: 1; padding: 11px 8px; background: none; border: 1px solid var(--line); color: var(--dim); cursor: pointer;
@@ -426,36 +422,54 @@
 .sides i { display: block; height: 100%; background: var(--fg); transform-origin: left; transition: transform 0.3s ease-out; }
 .root[data-touch] .sides { top: 52px; width: min(300px, 44vw); }
 
-/* team battle orders: the list along the bottom on a desktop; on a phone only the standing ones, under the sides bar */
-.orders { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; pointer-events: none; }
-.orders div { display: flex; gap: 4px; }
-.orders span { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--line); background: rgb(14 14 12 / 0.6); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
-.orders kbd { font: inherit; color: var(--fg); opacity: 0.6; }
-.orders span[data-on] { border-color: var(--signal); color: var(--signal); }
-.root[data-touch] .orders { bottom: auto; top: 72px; display: flex; }
-.root[data-touch] .orders span { display: none; padding: 4px 8px; }
-.root[data-touch] .orders span[data-on] { display: flex; }
-.root[data-touch] .orders kbd { display: none; }
-.orderSheet { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; padding: 10px; border: 1px solid var(--line); background: rgb(14 14 12 / 0.92); z-index: 2; }
-.orderSheet div { display: flex; gap: 6px; }
-.orderSheet > span { font: 500 9px/1 var(--font-mono), monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
-.pad .orderSheet button { width: auto; height: 38px; min-width: 62px; padding: 0 10px; border-radius: 0; font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
-.pad .orderSheet button[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: var(--bg); }
 /* "At will" is the default: on a phone it needs no chip */
-.root[data-touch] .orders div:first-child span:last-child[data-on] { display: none; }
 /* on a desktop the health block stands clear of the sound label under it */
 .root:not([data-touch]) .health { bottom: 52px; }
-/* fallen, you still command: the banner goes up top, clear of the orders */
 .root:not([data-touch]) .fallen { bottom: auto; top: 96px; }
 /* the commander: join / step out */
 .pad .padJoin { position: absolute; right: var(--pr); top: calc(var(--pt) + 58px); width: auto; height: 36px; padding: 0 14px; border-radius: 0; border-color: var(--signal); color: var(--signal); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
-.stepOut { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); white-space: nowrap; pointer-events: none; }
+.stepOut { position: absolute; right: 24px; top: 108px; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--signal); background: rgb(14 14 12 / 0.6); font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--signal); white-space: nowrap; pointer-events: none; }
+.stepOut kbd { display: grid; place-items: center; width: 22px; height: 22px; background: var(--signal); color: #0e0e0c; font: inherit; font-weight: 700; }
 .ammo[hidden], .padRight[hidden], .pad .padFire[hidden] { display: none; }
 /* the commander's note says its piece and gets out of the view */
 .fallen[data-cmd] { animation: cmdGone 0.6s ease-in 6s forwards; }
 @keyframes cmdGone { to { opacity: 0; visibility: hidden; } }
-/* the two rows of orders say which is which; on a narrow phone the buttons wrap */
-.orders em { align-self: center; font: 500 9px/1 var(--font-mono), monospace; font-style: normal; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-right: 4px; }
-.root[data-touch] .orders em { display: none; }
-.orderSheet { width: max-content; max-width: min(620px, 94vw); }
-.orderSheet div { flex-wrap: wrap; justify-content: center; }
+/* before a team battle: your half from above, the formations beside it */
+.deploy { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) min(300px, 36%); gap: 16px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--bg); font-family: var(--font-mono), monospace; overflow: auto; }
+.deploy figure { margin: 0; min-height: 0; min-width: 0; }
+.deploy svg { display: block; width: 100%; height: 100%; }
+.deploy text { fill: var(--dim); font-size: 4px; text-anchor: middle; letter-spacing: 0.08em; }
+.deploy text.dCount { fill: var(--signal); font-size: 6px; }
+.dField { fill: rgb(232 230 225 / 0.03); stroke: var(--line); stroke-width: 0.4; }
+.dMid { stroke: var(--dim); stroke-width: 0.5; stroke-dasharray: 4 3; }
+.dHq { fill: rgb(232 230 225 / 0.14); stroke: var(--fg); stroke-width: 0.6; }
+.dBalc { fill: rgb(232 230 225 / 0.1); }
+.dWall { fill: var(--fg); opacity: 0.6; }
+.dFixed { fill: var(--fg); }
+.dAttack { fill: var(--signal); }
+.dSide { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 0; }
+.dSide h2 { margin: 0; font: 700 22px/1 var(--font-display), sans-serif; }
+.dSide p { margin: 0; font-size: 11px; line-height: 1.5; color: var(--dim); }
+.dForms { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.dForms button { padding: 9px 6px; background: none; border: 1px solid var(--line); color: var(--dim); cursor: pointer; font: 500 11px/1.1 var(--font-mono), monospace; }
+.dForms button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.dActions { display: flex; gap: 8px; }
+.dActions > button:last-child { flex: 1; justify-content: center; padding-block: 12px; }
+@media (orientation: portrait) { .deploy { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; } .deploy svg { height: auto; } }
+.dRoute { fill: none; stroke: var(--signal); stroke-width: 0.7; stroke-dasharray: 2.5 2.5; opacity: 0.4; }
+.deploy svg .dClock { text-anchor: end; fill: var(--signal); }
+.deploy svg .dClock { font-size: 7px; }
+.minimap { position: absolute; right: 24px; top: 152px; width: 130px; height: 196px; border: 1px solid var(--line); background: rgb(14 14 12 / 0.65); pointer-events: none; }
+.root[data-touch] .minimap { right: calc(var(--pr, 12px) + 118px); top: 54px; width: 52px; height: 78px; }
+.news { position: absolute; left: 24px; top: 150px; display: grid; gap: 4px; justify-items: start; max-width: 320px; pointer-events: none; }
+.news p { margin: 0; padding: 5px 10px; border-left: 2px solid var(--dim); background: rgb(14 14 12 / 0.7); font: 500 10px/1.4 var(--font-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; color: #e8e6e1; animation: newsIn 3s forwards; }
+.news p[data-tone="us"] { border-color: #8fd0ff; }
+.news p[data-tone="them"] { border-color: var(--signal); color: var(--signal); }
+.root[data-touch] .news { left: var(--pl, 12px); top: 96px; max-width: 34%; }
+.root[data-touch] .news p { font-size: 8.5px; padding: 3px 7px; }
+@keyframes newsIn { 0% { opacity: 0; transform: translateX(-6px); } 6%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.report { width: 100%; flex: none; border-collapse: collapse; font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.report th, .report td { padding: 5px 0; border-bottom: 1px solid var(--line); text-align: right; font-weight: 500; }
+.report th:first-child { text-align: left; color: var(--dim); }
+.report thead th { color: var(--dim); }
+.dFlag { fill: none; stroke: var(--dim); stroke-width: 0.6; }

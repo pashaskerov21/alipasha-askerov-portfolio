@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, useCallback } from "react";
 import Link from "next/link";
 import { createRange, type Game as GameId, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
-import { AIMS, ALIVES, COUNTS, MARCHES, SECTORS, WAR_SIZES, PLAYER_HP, WAR_HP, aimById, type Aim, type March, type Sector } from "./battle";
+import { AIMS, ALIVES, COUNTS, PLAYER_HP, WAR_HP, aimById, type Aim } from "./battle";
+import Deploy from "./Deploy";
+import { FORMATIONS, SIDE, type FormationId } from "./formations";
 import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
+import BattleReport from "./BattleReport";
+import type { News } from "./battle";
 import s from "./range.module.css";
 
 /** a media query as state (null on the server) */
@@ -77,8 +81,6 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
   };
   const release = () => { if (knob.current) knob.current.style.transform = ""; eng.current?.stick(0, 0); };
   const [fire, setFire] = useState(false);
-  const [orders, setOrders] = useState(false);
-  const commanding = hud.mates >= 0; // (fallen, you still command)
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
@@ -89,10 +91,7 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
     if (act === "pause") return en.pause();
     if (act === "mute") return en.toggleMute();
     if (act === "crouch") return en.toggleCrouch();
-    if (act === "orders") return setOrders((v) => !v);
     if (act === "join") { en.trigger(false); en.stick(0, 0); return en.join(); }
-    if (act?.startsWith("march:")) { en.command({ march: act.slice(6) as March }); return setOrders(false); }
-    if (act?.startsWith("sector:")) { en.command({ sector: act.slice(7) as Sector }); return setOrders(false); }
     e.currentTarget.setPointerCapture(e.pointerId);
     // the stick: a thumb on it moves the shooter, and does not turn the view
     const stick = act === "stick";
@@ -125,22 +124,9 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
             {muted ? <path d="M11 6l4 4M15 6l-4 4" /> : <path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6 6 0 0 1 0 9" />}
           </svg>
         </button>
-        {commanding && (
-          <button type="button" data-act="orders" aria-label="Orders" aria-expanded={orders}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 15V1.5" /><path className={s.solid} d="M4 2h9.5l-2.2 3 2.2 3H4z" /></svg>
-          </button>
-        )}
       </div>
-      {commanding && orders && (
-        <div className={s.orderSheet}>
-          <span>Move</span>
-          <div>{MARCHES.map((m) => <button key={m.id} type="button" data-act={`march:${m.id}`} aria-pressed={hud.march === m.id}>{m.label}</button>)}</div>
-          <span>Fire on</span>
-          <div>{SECTORS.map((x) => <button key={x.id} type="button" data-act={`sector:${x.id}`} aria-pressed={hud.sector === x.id}>{x.label}</button>)}</div>
-        </div>
-      )}
       {/* right thumb, from the bottom: fire, the sight (small) above it, the reload above that; the crouch beside the sight */}
-      {hud.commander && <button type="button" data-act="join" className={s.padJoin}>{hud.spec ? "Join fight" : "Step out"}</button>}
+      {hud.mates >= 0 && <button type="button" data-act="join" className={s.padJoin}>{hud.spec ? "Join fight" : "Command"}</button>}
       <div className={s.padRight} hidden={hud.spec}>
         <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" data-busy={hud.reloading ? "" : undefined} disabled={hud.infinite || (!hud.reloading && hud.ammo >= hud.mag)}>
           {/* a curved rifle magazine, a round showing at its lips */}
@@ -213,7 +199,7 @@ function Game({ touch }: { touch: boolean }) {
   const eng = useRef<RangeEngine | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [load, setLoad] = useState(0);
-  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, crouch: false, mates: -1, spec: false, march: "free", sector: null, commander: false });
+  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, crouch: false, mates: -1, spec: false, commander: false });
   const [hits, setHits] = useState<Hit[]>([]);
   const [count, setCount] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -231,11 +217,15 @@ function Game({ touch }: { touch: boolean }) {
   const [bCount, setBCount] = useState<number>(50);
   const [bMode, setBMode] = useState<"solo" | "war">("solo");
   const [bWatch, setBWatch] = useState(false);
-  const [bMine, setBMine] = useState<number>(30);
-  const [bFoes, setBFoes] = useState<number>(30);
+  const [bForm, setBForm] = useState<FormationId>("line");
+  const [planning, setPlanning] = useState(false);
   const [bAlive, setBAlive] = useState<number>(12);
   const [bAim, setBAim] = useState<Aim>("veteran");
   const [sheet, setSheet] = useState(false); // the settings menu on a phone
+  /** a team battle: the last few lines of what is happening */
+  const [news, setNews] = useState<(News & { id: number })[]>([]);
+  const newsId = useRef(0);
+  const mapRef = useCallback((el: HTMLCanvasElement | null) => { eng.current?.minimap(el); }, []);
   const [marker, setMarker] = useState<{ id: number; head: boolean } | null>(null);
   useEffect(() => {
     const e = createRange(cv.current!, hudRef.current!, {
@@ -248,6 +238,11 @@ function Game({ touch }: { touch: boolean }) {
         setTimeout(() => setHits((l) => l.filter((x) => x.id !== h.id)), 950);
       },
       count: setCount,
+      news: (n) => {
+        const id = ++newsId.current;
+        setNews((l) => [...l.slice(-1), { ...n, id }]);
+        setTimeout(() => setNews((l) => l.filter((x) => x.id !== id)), 3000);
+      },
       result: setResult,
       best: setBest,
       muted: setMuted,
@@ -267,8 +262,8 @@ function Game({ touch }: { touch: boolean }) {
 
   // the armory's choices go to the engine as they change
   useEffect(() => {
-    eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode, game, battle: { total: bMode === "war" ? bFoes : bCount, mine: bMine, alive: bAlive, aim: bAim, war: bMode === "war", watch: bMode === "war" && bWatch } });
-  }, [weapon, optic, secs, mode, ammoMode, game, bCount, bMode, bMine, bFoes, bWatch, bAlive, bAim]);
+    eng.current?.configure({ weapon, optic, secs, mode, ammo: ammoMode, game, battle: { total: bMode === "war" ? SIDE : bCount, formation: bForm, alive: bAlive, aim: bAim, war: bMode === "war", watch: bMode === "war" && bWatch } });
+  }, [weapon, optic, secs, mode, ammoMode, game, bCount, bMode, bForm, bWatch, bAlive, bAim]);
   // on a phone: how fast a thumb turns the view, kept between visits
   const [sens, setSens] = useState(readSens);
   useEffect(() => {
@@ -291,9 +286,10 @@ function Game({ touch }: { touch: boolean }) {
   const battle = game === "battle";
   const clearRound = !battle && secs < 0, infinite = ammoMode === "infinite";
   const aimNow = aimById(bAim);
+  const form = FORMATIONS.find((f) => f.id === bForm)!;
   const maxHp = bMode === "war" ? WAR_HP : PLAYER_HP;
   const setupLine = battle
-    ? `${w.name} · ${bMode === "war" ? `${bMine} vs ${bFoes}` : `1 vs ${bCount} · ${aimNow.label}`}${infinite ? " · ∞" : ""}`
+    ? `${w.name} · ${bMode === "war" ? `${SIDE} vs ${SIDE} · ${form.label}` : `1 vs ${bCount} · ${aimNow.label}`}${infinite ? " · ∞" : ""}`
     : `${w.name} · ${md.label} · ${secs > 0 ? secs + "s" : clearRound ? "fun" : "free play"}${infinite ? " · ∞" : ""}`;
   const ammoRow = (
     <div className={s.opt}>
@@ -315,7 +311,7 @@ function Game({ touch }: { touch: boolean }) {
           <button type="button" aria-pressed={bMode === "war"} onClick={() => setBMode("war")}>Team battle</button>
         </div>
         <p>{bMode === "war"
-          ? `Open ground, no cover: your side against theirs, you one of ${bMine}, against ${bFoes}. Everyone is alike, you too: ${WAR_HP} health, a round takes 10, a head shot 20. All appear together, far apart. Fall, and you watch.`
+          ? `${SIDE} a side, everyone alike: ${WAR_HP} health, a round takes 10, a head shot 20. Clear their headquarters and hold it for 10 seconds.`
           : `You: ${PLAYER_HP} health · each foe: 10 · your round drops a foe, theirs takes 5 from you · every hit gives some health back`}</p>
       </div>
       {bMode === "war" ? (
@@ -326,17 +322,7 @@ function Game({ touch }: { touch: boolean }) {
               <button type="button" aria-pressed={!bWatch} onClick={() => setBWatch(false)}>Soldier</button>
               <button type="button" aria-pressed={bWatch} onClick={() => setBWatch(true)}>Commander</button>
             </div>
-            <p>{bWatch ? "Watch from above and give orders; join the fight when you like" : "In the front rank from the start"}</p>
-          </div>
-          <div className={s.opt}>
-            <span>Your side</span>
-            <div className={s.sizes}>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bMine === n} onClick={() => setBMine(n)}>{n}</button>)}</div>
-            <p>Soldiers on your side, you one of them</p>
-          </div>
-          <div className={s.opt}>
-            <span>Foes</span>
-            <div className={s.sizes}>{WAR_SIZES.map((n) => <button key={n} type="button" aria-pressed={bFoes === n} onClick={() => setBFoes(n)}>{n}</button>)}</div>
-            <p>{bMine} vs {bFoes}. A big battle is heavier on a weak phone.</p>
+            <p>{bWatch ? "Watch from above; join the fight when you like" : "In the front rank of your middle"}</p>
           </div>
         </>
       ) : (
@@ -401,7 +387,9 @@ function Game({ touch }: { touch: boolean }) {
   );
   const bestRow = (battle || secs !== 0) && <p className={s.best}>{clearRound ? "Best time" : "Best"} · {setupLine} <b>{clearRound ? (best ? clock(best) : "—") : best.toLocaleString("en-US")}</b></p>;
   const inRound = phase === "countdown" || phase === "live" || phase === "paused";
-  const start = () => { if (touch) landscape(); setResult(null); eng.current?.start(); };
+  const go = () => { if (touch) landscape(); setPlanning(false); setResult(null); eng.current?.start(); };
+  // a team battle goes by way of the map: pick where your troops stand, then Go
+  const start = () => { if (battle && bMode === "war") { if (touch) landscape(); setPlanning(true); } else go(); };
   const resume = () => { if (touch) landscape(); eng.current?.resume(); };
 
   return (
@@ -440,15 +428,14 @@ function Game({ touch }: { touch: boolean }) {
             </div>
           );
         })()}
-        {/* your orders: on a desktop the whole list with its keys, on a phone just the ones standing (the flag button opens the list) */}
         {hud.mates >= 0 && (
-          <div className={s.orders} aria-label="Orders">
-            <div><em>Move</em>{MARCHES.map((m) => <span key={m.id} data-on={hud.march === m.id ? "" : undefined}><kbd>{m.key}</kbd>{m.label}</span>)}</div>
-            <div><em>Fire</em>{SECTORS.map((x) => <span key={x.id} data-on={hud.sector === x.id ? "" : undefined}><kbd>{x.key}</kbd>{x.label}</span>)}</div>
-          </div>
+          <>
+            <canvas ref={mapRef} className={s.minimap} width={260} height={392} aria-hidden="true" />
+            <div className={s.news} role="status">{news.map((n) => <p key={n.id} data-tone={n.tone}>{n.text}</p>)}</div>
+          </>
         )}
-        {hud.spec && <div className={s.fallen} data-cmd={hud.commander ? "" : undefined}><b>{hud.commander ? "Commander" : "You fell"}</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, mouse to look"} · {hud.commander ? (touch ? "Join when ready" : "F to join") : `${hud.mates} of yours left`}</span></div>}
-        {!touch && hud.commander && !hud.spec && <div className={s.stepOut}>F · step out and command</div>}
+        {hud.spec && <div className={s.fallen} data-cmd={hud.commander ? "" : undefined}><b>{hud.commander ? "Commander" : "You fell"}</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, mouse to look"} · {hud.commander ? (touch ? "Join when ready" : "F to join") : `${hud.mates} of yours left · ${touch ? "Join fight" : "F"} to take a place`}</span></div>}
+        {!touch && hud.mates >= 0 && <div className={s.stepOut}><kbd>F</kbd>{hud.spec ? "Join the fight" : "Command"}</div>}
         {battle && !hud.spec && (
           <>
             <div className={s.health} data-low={hud.hp <= maxHp * 0.3 ? "" : undefined}>
@@ -476,6 +463,8 @@ function Game({ touch }: { touch: boolean }) {
       </div>
       {touch && inRound && phase !== "paused" && <Pad eng={eng} hud={hud} muted={muted} />}
 
+      {planning && <Deploy value={bForm} onChange={setBForm} onGo={go} onBack={() => setPlanning(false)} />}
+
       {/* ───── loading a rifle: the old one is gone, this shows until the new one is in ───── */}
       {phase === "loading" && !error && (
         <div className={s.loader} role="status" aria-live="polite">
@@ -500,10 +489,10 @@ function Game({ touch }: { touch: boolean }) {
               <button type="button" role="tab" aria-selected={battle} onClick={() => setGame("battle")}>Battleground</button>
             </div>
             <p className={s.kicker}>{battle ? "Battleground" : "Range"}</p>
-            <h1 className={s.title}>{battle ? (bMode === "war" ? <>{bMine} vs {bFoes}.</> : <>1 vs {bCount}.</>) : <>Steel at 8 to {md.reach} m.</>}</h1>
+            <h1 className={s.title}>{battle ? (bMode === "war" ? <>{SIDE} vs {SIDE}.</> : <>1 vs {bCount}.</>) : <>Steel at 8 to {md.reach} m.</>}</h1>
             <p className={s.lede}>
               {battle && bMode === "war"
-                ? `An empty arena. Two sides, ${bMine} and ${bFoes}, appear at once, far apart, you one of yours, everyone with ${WAR_HP} health: a round takes 10, a head shot 20. Nobody takes cover; every soldier shoots the nearest of the other side. Fall, and you fly the arena and watch your side finish it.`
+                ? `Two headquarters, ${SIDE} a side: 40 in and around each building with 30 more in reserve, 30 behind the rear walls, 150 attackers. Pick how yours are laid out; theirs is a surprise. Clear their headquarters and hold it, or drop them all.`
                 : battle
                 ? `The foes run out of the far end and shoot back, and they do not stop. You have ${PLAYER_HP} health, each of them 10, your round drops a foe, theirs takes 5 from you. Strafe, and crouch (Ctrl) behind the low walls; every hit you land gives some health back.`
                 : "A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier."}
@@ -622,6 +611,7 @@ function Game({ touch }: { touch: boolean }) {
             {/* (a battleground result already shows its kills above) */}
             <div><dt>{result.clear ? "Best time" : "Best"}</dt><dd>{result.clear ? (result.best ? clock(result.best) : "—") : result.best.toLocaleString("en-US")}</dd></div>
           </dl>
+          {result.battle?.war?.report && <BattleReport report={result.battle.war.report} />}
           <div className={s.actions}>
             <button type="button" className={s.start} onClick={start}>Retry <span>→</span></button>
             <button type="button" className={s.ghost} onClick={() => eng.current?.armory()}>Change setup</button>
