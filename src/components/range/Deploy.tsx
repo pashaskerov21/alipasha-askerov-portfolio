@@ -98,7 +98,6 @@ export default function Deploy({ value, onChange, onGo, onBack }: { value: Forma
         <svg viewBox={`${-HALF_X} ${-DEPTH} ${HALF_X * 2} ${DEPTH * 2}`} role="img" aria-label={`${form.label}: ${form.lanes.join(", ")} attackers on the left, middle and right`}>
           <rect className={s.dField} x={-HALF_X} y={-DEPTH} width={HALF_X * 2} height={DEPTH * 2} />
           <line className={s.dMid} x1={-HALF_X} x2={HALF_X} y1={0} y2={0} />
-          {[-1, 0, 1].map((k) => <circle key={k} className={s.dFlag} cx={k * LANE_X} cy={0} r={14} />)}
           <Base side={-1} />
           <Base side={1} />
           <text x={-LANE_X} y={-DEPTH + 9}>THEM</text>

@@ -19,8 +19,6 @@ export type News = { text: string; tone: "us" | "them" | "info" };
 /** a team battle told in numbers (pairs are [yours, theirs]; thirds are left, middle, right as you see the field) */
 export type Report = {
   formation: [string, string]; reinforcements: [number, number]; guns: [number, number];
-  /** seconds each flag was held, left to right: [yours, theirs] */
-  held: number[][];
   /** the fallen in each third of the field */
   fallen: [[number, number, number], [number, number, number]];
 };

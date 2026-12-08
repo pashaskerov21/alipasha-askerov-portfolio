@@ -2,18 +2,14 @@
 
 import { HQ_U, REAR_U, START_U } from "./field";
 
-export type FormationId = "line" | "center" | "left" | "right" | "pincer" | "waves" | "defend" | "turan";
+export type FormationId = "center" | "pincer" | "line" | "turan";
 /** `lanes`: attackers on the side's own left, middle and right */
 export type Formation = { id: FormationId; label: string; lanes: [number, number, number]; note: string };
 
 export const FORMATIONS: Formation[] = [
-  { id: "line", label: "Even line", lanes: [90, 110, 90], note: "Everyone advances together" },
-  { id: "center", label: "Centre push", lanes: [80, 130, 80], note: "The middle goes first, the flanks follow" },
-  { id: "left", label: "Left hook", lanes: [130, 100, 60], note: "Weight on the left, round to the side door" },
-  { id: "right", label: "Right hook", lanes: [60, 100, 130], note: "Weight on the right, round to the side door" },
-  { id: "pincer", label: "Pincer", lanes: [120, 50, 120], note: "Both flanks at once" },
-  { id: "waves", label: "Waves", lanes: [90, 110, 90], note: "Three waves, 20 seconds apart" },
-  { id: "defend", label: "Counter", lanes: [90, 110, 90], note: "Hold for a minute, then attack" },
+  { id: "center", label: "Strong centre", lanes: [60, 170, 60], note: "Weight in the middle, thin flanks" },
+  { id: "pincer", label: "Strong flanks", lanes: [120, 50, 120], note: "Weight on both flanks, a thin middle" },
+  { id: "line", label: "Even", lanes: [90, 110, 90], note: "All three alike" },
   { id: "turan", label: "Turan", lanes: [80, 130, 80], note: "The centre feigns a retreat, then both wings close in a crescent" },
 ];
 
@@ -89,7 +85,7 @@ export function wingRoute(side: number, col: number, rank: number): [number, num
  * u metres back from the middle, negative in the other half). The middle goes at the front of the headquarters, a
  * flank round to the side door on its side.
  */
-export function attackerRoute(f: Formation, { lane, col, rank, ranks }: ReturnType<typeof attackerSpots>[number]) {
+export function attackerRoute(f: Formation, { lane, col, rank }: ReturnType<typeof attackerSpots>[number]) {
   const side = lane - 1, cx = side * LANE_X;
   // (as the sketch plays it; in the battle the retreat and the wings wait on what the enemy does)
   if (f.id === "turan") {
@@ -97,7 +93,7 @@ export function attackerRoute(f: Formation, { lane, col, rank, ranks }: ReturnTy
     if (side === 0) return { go: 0, way: [[x, 2], [x, TURAN_BACK - rank * 2], [x * 0.9, 46 - rank * 2]] as [number, number][] };
     return { go: 24, way: wingRoute(side, col, rank) };
   }
-  const go = f.id === "waves" ? Math.floor((rank * 3) / ranks) * 20 : f.id === "defend" ? 60 : f.id === "center" && lane !== 1 ? 30 : 0;
+  const go = 0;
   const way: [number, number][] = [
     [cx + (col - 4.5) * 2, 0],
     [cx * 0.75 + (col - 4.5) * 1.5, -(REAR_U - 8)],
