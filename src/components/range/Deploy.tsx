@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { BACK_U, HALF_X, HQ_U, REAR_U, REAR_X } from "./field";
-import { attackerRoute, attackerSpots, FORMATIONS, GARRISON, LANE_X, RESERVE, SIDE, type Formation, type FormationId } from "./formations";
+import { BACK_U, START_U, HALF_X, HQ_U, REAR_U, REAR_X } from "./field";
+import { attackerRoute, attackerSpots, FORMATIONS, GARRISON, LANE_X, RESERVE, SPARES, SIDE, type Formation, type FormationId } from "./formations";
 import s from "./range.module.css";
 
 /** the middle line is the middle of the sketch, your headquarters the bottom: `y` is metres back from the middle */
@@ -11,16 +11,25 @@ const REST = 12; // battle seconds the last frame is held before it starts over
 
 /** each attacker's walk: when it sets off, and the points it passes with the distance to each */
 function walks(f: Formation) {
-  return attackerSpots(f).map((p) => {
+  // (for Turan, some of theirs too, to show who the crescent closes on: they walk up, then follow the centre)
+  const bait = f.id !== "turan" ? [] : Array.from({ length: 40 }, (_, i) => {
+    const x = (i % 10 - 4.5) * 3.4, back = Math.floor(i / 10) * 3.2;
+    return measured(0, [[x, -START_U - back], [x, -3 - back], [x * 0.9, 36 - back * 1.5]]);
+  });
+  return [...attackerSpots(f).map((p) => {
     const { go, way } = attackerRoute(f, p);
     const pts: [number, number][] = [[p.x, p.u], ...way];
     // (they bunch on one point at the end: spread a little, so the sketch still shows how many got there)
     const [ex, eu] = pts[pts.length - 1];
-    pts[pts.length - 1] = [ex + (p.col - 4.5) * 1.6, eu + p.rank * 2.2];
-    const at = [0];
-    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    return { go, pts, at };
-  });
+    if (f.id !== "turan") pts[pts.length - 1] = [ex + (p.col - 4.5) * 1.6, eu + p.rank * 2.2];
+    return measured(go, pts);
+  }), ...bait];
+}
+
+function measured(go: number, pts: [number, number][]) {
+  const at = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { go, pts, at };
 }
 
 /** the formation played out on the sketch: no fighting, only who moves when and where to */
@@ -50,7 +59,7 @@ function Moves({ form }: { form: Formation }) {
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [form]);
-  const all = walks(form);
+  const all = walks(form), mine = attackerSpots(form).length;
   return (
     <>
       {/* one route a lane, from the middle of its front rank */}
@@ -60,7 +69,7 @@ function Moves({ form }: { form: Formation }) {
       })}
       {/* (keyed by formation, so a new pick starts from its own places) */}
       <g key={form.id} ref={dots} className={s.dAttack}>
-        {all.map((w, i) => <circle key={i} cx={w.pts[0][0]} cy={w.pts[0][1]} r={1.5} />)}
+        {all.map((w, i) => <circle key={i} cx={w.pts[0][0]} cy={w.pts[0][1]} r={1.5} className={i >= mine ? s.dFoe : undefined} />)}
       </g>
       <text ref={clock} className={s.dClock} x={HALF_X - 4} y={-DEPTH + 9}>0:00</text>
     </>
@@ -94,14 +103,14 @@ export default function Deploy({ value, onChange, onGo, onBack }: { value: Forma
           <Base side={1} />
           <text x={-LANE_X} y={-DEPTH + 9}>THEM</text>
           <g className={s.dFixed}>
-            {RESERVE.map((p, i) => <circle key={`r${i}`} cx={p.x} cy={HQ_U + p.l} r={0.7} />)}
+            {[...RESERVE, ...SPARES].map((p, i) => <circle key={`r${i}`} cx={p.x} cy={HQ_U + p.l} r={0.7} />)}
             {GARRISON.map((p, i) => <circle key={i} cx={p.x} cy={HQ_U + p.l} r={0.9} />)}
             {REAR_X.flatMap((cx) => Array.from({ length: 10 }, (_, i) => <circle key={`${cx}:${i}`} cx={cx - 9 + i * 2} cy={REAR_U + 2} r={0.8} />))}
           </g>
           {form.lanes.map((n, i) => <text key={i} className={s.dCount} x={(i - 1) * LANE_X} y={30}>{n}</text>)}
           <Moves form={form} />
           <text x={-LANE_X} y={REAR_U + 11}>REAR 30</text>
-          <text x={52} y={HQ_U + 12}>HQ 40 + 30</text>
+          <text x={52} y={HQ_U + 12}>HQ {GARRISON.length} + {RESERVE.length + SPARES.length}</text>
         </svg>
       </figure>
       <div className={s.dSide}>

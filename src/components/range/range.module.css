@@ -165,7 +165,7 @@
 
 /* ───── pause and result ───── */
 .modal {
-  position: absolute; inset: 0; display: grid; align-content: center; justify-items: start; gap: 22px; padding: 0 max(40px, 12vw);
+  position: absolute; inset: 0; display: grid; align-content: safe center; justify-items: start; overflow-y: auto; overscroll-behavior: contain; gap: 22px; padding: 0 max(40px, 12vw);
   background: rgb(14 14 12 / 0.78); backdrop-filter: blur(3px);
 }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
@@ -473,3 +473,7 @@
 .report th:first-child { text-align: left; color: var(--dim); }
 .report thead th { color: var(--dim); }
 .dFlag { fill: none; stroke: var(--dim); stroke-width: 0.6; }
+/* (the page is touch-action: none, so the result has to allow its own scrolling) */
+.root[data-touch] .modal, .root[data-touch] .modal * { touch-action: pan-y; }
+.root[data-touch] .modal { -webkit-overflow-scrolling: touch; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.dAttack circle.dFoe { fill: #8a8882; }

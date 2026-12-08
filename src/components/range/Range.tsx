@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createRange, type Game as GameId, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
 import { AIMS, ALIVES, COUNTS, PLAYER_HP, WAR_HP, aimById, type Aim } from "./battle";
 import Deploy from "./Deploy";
-import { FORMATIONS, SIDE, type FormationId } from "./formations";
+import { ATTACKERS, GARRISON, RESERVE, SPARES, FORMATIONS, SIDE, type FormationId } from "./formations";
 import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
 import BattleReport from "./BattleReport";
 import type { News } from "./battle";
@@ -492,7 +492,7 @@ function Game({ touch }: { touch: boolean }) {
             <h1 className={s.title}>{battle ? (bMode === "war" ? <>{SIDE} vs {SIDE}.</> : <>1 vs {bCount}.</>) : <>Steel at 8 to {md.reach} m.</>}</h1>
             <p className={s.lede}>
               {battle && bMode === "war"
-                ? `Two headquarters, ${SIDE} a side: 40 in and around each building with 30 more in reserve, 30 behind the rear walls, 150 attackers. Pick how yours are laid out; theirs is a surprise. Clear their headquarters and hold it, or drop them all.`
+                ? `Two headquarters, ${SIDE} a side: ${GARRISON.length} in and around each building with ${RESERVE.length} more in reserve and ${SPARES.length} to refill the balconies, 30 behind the rear walls, ${ATTACKERS} attackers. Pick how yours are laid out; theirs is a surprise. Clear their headquarters and hold it, or drop them all.`
                 : battle
                 ? `The foes run out of the far end and shoot back, and they do not stop. You have ${PLAYER_HP} health, each of them 10, your round drops a foe, theirs takes 5 from you. Strafe, and crouch (Ctrl) behind the low walls; every hit you land gives some health back.`
                 : "A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier."}

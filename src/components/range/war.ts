@@ -1,21 +1,21 @@
 import * as THREE from "three";
-import { createKit, DAMAGE, WAR_HP, type BattleSetup, type Burst, type Enemy, type Fight, type Hooks, type News, type Report } from "./battle";
+import { createKit, WAR_HP, type BattleSetup, type Burst, type Enemy, type Fight, type Hooks, type News, type Report } from "./battle";
 import { COVER, HALF_X, HQ_FLOOR, HQ_U, MID_Z, REAR_U, REAR_X, createCover, floorAt, inHQ, layField, pushOut, rayBoxes, sideZ, BACK_U, START_U } from "./cover";
 import { createFlow, layNav } from "./nav";
 import { AIR, createTracers, FLESH, SOLID } from "./fx";
-import { attackerRoute, attackerSpots, LANE_X, FORMATIONS, GARRISON, RESERVE, SIDE, type Formation } from "./formations";
+import { attackerRoute, attackerSpots, LANE_X, TURAN_BACK, wingRoute, FORMATIONS, GARRISON, RESERVE, SPARES, SIDE, type Formation } from "./formations";
 
 /**
  * Headquarters battle: ${SIDE} a side on a mirrored field. Each side has a garrison in and around its headquarters, a rear
  * line behind low walls, and attackers laid out in one of the FORMATIONS (yours is your pick, theirs a random one).
  * Win by clearing their headquarters and holding it, or by dropping them all. Everyone is alike: WAR_HP of health,
- * DAMAGE a round (twice that to the head), one aim.
+ * WAR_DAMAGE a round (twice that to the head), one aim.
  */
 
 const TRACER_SPEED = 520;
 const COLORS = [0x8fd0ff, 0xff3a2a]; // your side's rounds, and theirs
 /** a sniper: far heavier rounds, one at a time, accurate at any range */
-const SNIPER_DAMAGE = DAMAGE * 5, SNIPER_REACH = 130, SNIPER_HIT = 0.45, SNIPER_HIT_YOU = 0.3;
+const SNIPER_DAMAGE = 50, SNIPER_REACH = 130, SNIPER_HIT = 0.45, SNIPER_HIT_YOU = 0.3;
 const FOE_MAG = 30, FOE_RELOAD = 2.6;
 /** how far you may walk or fly either way (m) */
 export const ARENA_X = HALF_X;
@@ -33,6 +33,10 @@ const NEAR_POSE = 35, FAR_POSE = 80;
 const FLASHED = 90; // and muzzle flashes this close
 const QUIET = 10; // no round fired for this long (s): the finale
 const KEEP_OFF_YOU = 1.6; // no soldier of either side stands closer than this to you (m)
+/** a round here takes more than in the 1 vs N (head: twice it), so a soldier falls to a few */
+const WAR_DAMAGE = 20;
+/** the final hunt: with a side this thin, or nobody falling this long (s), everyone drops its post and goes for them */
+const HUNT_LEFT = 40, HUNT_LULL = 20, HUNT_PACE = 1.3, HUNT_CLOSE = 6;
 const HIT = 6; // scales every soldier's chance to hit, both sides alike: higher makes a shorter battle
 const COVERED = 0.5; // what is left of the chance to hit a soldier standing just behind a low wall
 const BODY = 0.4; // a soldier's own radius against the walls (m)
@@ -40,7 +44,7 @@ const HEADS = 0.15; // the share of landed rounds that find the head
 const HEAR = 45; // they hear your rifle this far off (m)
 const LAST = 5; // with this few left on a side, everyone sees all round
 /** the flag in the middle: its reach (m), how long to take it (s), and what holding it brings */
-const FLAG_R = 14, CAPTURE = 6, EVERY = 40, GUARDS = 4, REINFORCE_MAX = 120;
+const FLAG_R = 14, CAPTURE = 6, EVERY = 30, GUARDS = 4, REINFORCE_MAX = 120;
 /** the three flags on the middle line, left to right as you see them: where, what each wave brings, and what it is called */
 const FLAGS = [{ x: -48, wave: 15, name: "Left flag" }, { x: 0, wave: 30, name: "Centre" }, { x: 48, wave: 15, name: "Right flag" }];
 const CAPACITY = SIDE + REINFORCE_MAX;
@@ -155,7 +159,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
   const pending: Shot[] = [];
   /** where each of yours and theirs is headed, and when it sets off */
   type Spot = { x: number; z: number; box: object; until: number; there: boolean };
-type Plan = { /** the flag it is making for, or (as a guard) walking about */ flag?: number; guard?: boolean; sniper?: boolean; /** an attacker's lane, as its own side sees it */ lane?: number; cover?: Spot | null; coverIn?: number; lastCover?: object; /** getting itself unstuck */ dodge?: { x: number; z: number; t: number }; mark?: { x: number; z: number; walked: number }; post: boolean; go: number; way: [number, number][]; rear?: boolean; reserve?: boolean; /** on its way to the rear walls */ station?: boolean; /** its target is behind a wall */ blind?: boolean; /** how long it has been walking into something */ stuck?: number };
+type Plan = { /** its place in GARRISON */ seat?: number; /** waiting indoors to replace a balcony */ spare?: boolean; /** on the way up to that place: the points left (x, height, z) */ climb?: [number, number, number][]; /** an attacker of the front rank */ front?: boolean; /** Turan: falling back, chasing, or riding round: it walks its way and does not stop to skirmish */ retreat?: boolean; /** the flag it is making for, or (as a guard) walking about */ flag?: number; guard?: boolean; sniper?: boolean; /** an attacker's lane, as its own side sees it */ lane?: number; cover?: Spot | null; coverIn?: number; lastCover?: object; /** getting itself unstuck */ dodge?: { x: number; z: number; t: number }; mark?: { x: number; z: number; walked: number }; post: boolean; go: number; way: [number, number][]; rear?: boolean; reserve?: boolean; /** on its way to the rear walls */ station?: boolean; /** its target is behind a wall */ blind?: boolean; /** how long it has been walking into something */ stuck?: number };
   const flows = [createFlow(), createFlow()]; // each side's way to the other
   let flowIn = 0;
   const heading = { x: 0, z: 0 };
@@ -172,6 +176,8 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
   const names: [string, string] = ["", ""];
   const lanes = [[0, 0, 0], [0, 0, 0]]; // attackers each side started with, by its own lane
   const said = new Set<string>();
+  /** each side's Turan, if it is playing it: advancing, falling back, or closed (0, 1, 2); null if not */
+  const turan: ({ step: number; since: number } | null)[] = [null, null];
   let feed: News[] = [], cues: { at: number; text: string }[] = [];
   const say = (text: string, tone: News["tone"] = "info") => { feed.push({ text, tone }); };
   const once = (key: string, text: string, tone: News["tone"] = "info") => { if (!said.has(key)) { said.add(key); say(text, tone); } };
@@ -189,7 +195,7 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
     return { group, mat };
   });
   /** the finale: everyone comes out to the middle and the last side standing wins */
-  let finale = false, lastShot = 0;
+  let finale = false, lastShot = 0, lastDeath = 0;
   let limited = false;
   let cfg: BattleSetup = { total: SIDE, alive: 12, aim: "veteran", war: true };
   const spawned = [0, 0], alive = [0, 0];
@@ -222,6 +228,7 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
   /** a side as it stands at the start. Its left is its own left: yours is -x, theirs +x */
   function deploy(team: number, f: Formation, skipOne: boolean) {
     names[team] = f.label;
+    turan[team] = f.id === "turan" ? { step: 0, since: 0 } : null;
     lanes[team] = [...f.lanes];
     const who = whose(team);
     if (f.id === "waves") cues.push({ at: 20, text: `${who} second wave moves out` }, { at: 40, text: `${who} third wave moves out` });
@@ -229,7 +236,8 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
     if (f.id === "defend") cues.push({ at: 60, text: `${who} troops counter-attack` });
     const mirror = team === 0 ? 1 : -1;
     const stay = (): Plan => ({ post: true, go: 0, way: [] });
-    for (const p of GARRISON) spawnOne(team, p.x * mirror, sideZ(team, HQ_U + p.l), p.up ? HQ_FLOOR : 0, { ...stay(), sniper: p.sniper });
+    for (const [i, p] of GARRISON.entries()) spawnOne(team, p.x * mirror, sideZ(team, HQ_U + p.l), p.up ? HQ_FLOOR : 0, { ...stay(), sniper: p.sniper, seat: i });
+    for (const p of SPARES) spawnOne(team, p.x * mirror, sideZ(team, HQ_U + p.l), 0, { ...stay(), spare: true });
     for (const cx of REAR_X) for (let i = 0; i < 10; i++) spawnOne(team, cx - 9 + i * 2, sideZ(team, REAR_U + 1.4), 0, { ...stay(), rear: true });
     for (const [i, p] of RESERVE.entries()) spawnOne(team, p.x * mirror, sideZ(team, HQ_U + p.l), 0, { ...stay(), reserve: true, go: i });
     const full = f.lanes.indexOf(Math.max(...f.lanes));
@@ -239,8 +247,10 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
         const x = p.x * mirror + (Math.random() - 0.5), z = sideZ(team, p.u);
         const route = attackerRoute(f, p), go = route.go;
         const way = route.way.map(([wx, u]): [number, number] => [wx * mirror, sideZ(team, u)]);
+        // Turan: the centre goes out as the bait, the wings hold back until the enemy has followed it
+        if (f.id === "turan") spawnOne(team, x, z, 0, { post: false, go: p.lane === 1 ? 0 : Infinity, lane: p.lane, front: p.rank === 0, way: p.lane === 1 ? [[x, sideZ(team, 2)]] : [] });
         // each lane's front rank makes for its flag
-        if (p.rank === 0) spawnOne(team, x, z, 0, { post: false, go, lane: p.lane, flag: team === 0 ? p.lane : 2 - p.lane, way: [[((p.lane - 1) * LANE_X + (p.col - 4.5) * 2.4) * mirror, sideZ(team, 4)]] });
+        else if (p.rank === 0) spawnOne(team, x, z, 0, { post: false, go, lane: p.lane, flag: team === 0 ? p.lane : 2 - p.lane, way: [[((p.lane - 1) * LANE_X + (p.col - 4.5) * 2.4) * mirror, sideZ(team, 4)]] });
         else spawnOne(team, x, z, 0, { post: false, go, lane: p.lane, way });
     }
   }
@@ -287,20 +297,22 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
     }
   }
 
-  /** the field has emptied or the firing has stopped: everyone leaves the headquarters for the middle */
+  /** the final hunt: the field has emptied, gone quiet or grown thin, so everyone leaves its post and closes in */
   function lastStand() {
     if (finale) return;
     let afield = false;
     for (const e of list) { const p = e.alive ? plans.get(e) : null; if (p && (!p.post || p.rear)) { afield = true; break; } }
-    if (afield && clock - lastShot < QUIET) return;
+    const thin = Math.min(alive[0], alive[1]) < HUNT_LEFT;
+    const lull = clock > 60 && clock - lastDeath > HUNT_LULL;
+    if (afield && clock - lastShot < QUIET && !thin && !lull) return;
     finale = true; flowIn = 0;
-    say("Last stand: everyone to the middle");
+    say("Final hunt: everyone goes for them");
     for (const e of list) {
       const p = e.alive ? plans.get(e) : null;
       if (!p) continue;
       // one up on a balcony comes down inside, and out by the door with the rest
       if (e.y) { e.y = 0; e.x = Math.max(-5, Math.min(5, e.x * 0.35)); e.z = sideZ(e.team, HQ_U + 2.5); }
-      p.post = false; p.station = false; p.go = 0; p.blind = false; p.way = []; p.cover = null; p.flag = undefined; p.guard = false;
+      p.post = false; p.station = false; p.go = 0; p.blind = false; p.way = []; p.cover = null; p.flag = undefined; p.guard = false; p.retreat = false; p.climb = undefined;
     }
   }
 
@@ -342,9 +354,86 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
     }
   }
 
+  /**
+   * Turan, once a second: the centre breaks off and runs; those facing it give chase; once they are well into its half
+   * the wings ride up the edges and close behind them, and the centre turns round.
+   */
+  function crescent(team: number) {
+    const t = turan[team];
+    if (!t || t.step === 2 || finale) return;
+    const mirror = team === 0 ? 1 : -1, foe = 1 - team;
+    const own = (u: Enemy) => (team === 0 ? u.z - MID_Z : MID_Z - u.z); // metres back into this side's half
+    let centreLeft = 0, followed = 0;
+    for (const e of list) {
+      if (!e.alive) continue;
+      if (e.team === team) { if (plans.get(e)?.lane === 1) centreLeft++; }
+      else if (own(e) > 15 && Math.abs(e.x) < LANE_X * 0.8) followed++;
+    }
+    if (t.step === 0 && (centreLeft <= 72 || clock >= 30)) {
+      t.step = 1; t.since = clock;
+      for (const [e, p] of plans) {
+        if (!e.alive || p.lane === undefined) continue;
+        if (e.team === team && p.lane === 1) { p.retreat = true; p.cover = null; p.flag = undefined; p.guard = false; p.way = [[e.x, sideZ(team, TURAN_BACK - Math.random() * 12)]]; }
+        // theirs in front of it take the bait
+        else if (e.team === foe && Math.abs(e.x) < LANE_X * 0.7 && clock >= p.go) { p.retreat = true; p.cover = null; p.flag = undefined; p.guard = false; p.way = [[e.x * 0.8, sideZ(team, 36 + Math.random() * 16)]]; }
+      }
+      say(`${whose(team)} centre is falling back`);
+    } else if (t.step === 1 && ((followed >= 30 && clock - t.since >= 10) || clock - t.since >= 24)) {
+      t.step = 2;
+      let n = 0;
+      for (const [e, p] of plans) {
+        if (!e.alive || e.team !== team || p.lane === undefined) continue;
+        p.go = 0; p.cover = null;
+        if (p.lane === 1) { p.retreat = false; p.way = []; continue; } // turns on its pursuers
+        p.retreat = true;
+        p.way = wingRoute(p.lane - 1, n++ % 10, Math.floor(n / 20)).map(([x, u]): [number, number] => [x * mirror, sideZ(team, u)]);
+      }
+      say(`${whose(team)} crescent is closing!`, toneFor(team));
+    }
+  }
+
+  /** the balcony places (front and sides) as against the upstairs rooms */
+  const onBalcony = (p: (typeof GARRISON)[number]) => !!p.up && (p.l < 0 || Math.abs(p.x) > 15);
+
+  /** once a second: one waiting indoors sets off for a balcony place that has nobody (a spare first, then the reserve) */
+  function refill(team: number) {
+    if (finale) return;
+    const taken = new Set<number>();
+    let next: [Enemy, Plan] | null = null;
+    for (const [e, p] of plans) {
+      if (!e.alive || e.team !== team) continue;
+      if (p.seat !== undefined) taken.add(p.seat);
+      if (p.post && !p.station && (p.spare || (p.reserve && !next?.[1].spare))) next = [e, p];
+    }
+    const seat = GARRISON.findIndex((p, i) => onBalcony(p) && !taken.has(i));
+    if (seat < 0 || !next) return;
+    const [, plan] = next, to = GARRISON[seat], mirror = team === 0 ? 1 : -1, x = to.x * mirror, k = x < 0 ? -1 : 1;
+    const at = (px: number, y: number, l: number): [number, number, number] => [px, y, sideZ(team, HQ_U + l)];
+    plan.spare = false; plan.reserve = false; plan.seat = seat; plan.sniper = to.sniper;
+    plan.climb = [
+      at(k * 7.5, 0, 5), at(k * 11.5, 0, 9.5), at(k * 11.5, HQ_FLOOR, 18), // to the stairs and up
+      at(k * 14.3, HQ_FLOOR, 18.8), at(k * 14.3, HQ_FLOOR, 7.5), // back along the side of the upper floor
+      ...(Math.abs(to.x) > 15 ? [at(k * 16.8, HQ_FLOOR, 7.5)] : [at(k * 9.5, HQ_FLOOR, 2), at(k * 9.5, HQ_FLOOR, -1)]),
+      at(x, HQ_FLOOR, to.l),
+    ];
+  }
+
+  /** walking the set way to a balcony: straight from point to point, up the stairs and through the doors */
+  function climb(e: Enemy, plan: Plan, dt: number) {
+    const [x, y, z] = plan.climb![0], dx = x - e.x, dy = y - (e.y ?? 0), dz = z - e.z, d = Math.hypot(dx, dy, dz);
+    const k = Math.min(1, (e.speed * 0.8 * dt) / (d || 1));
+    e.x += dx * k; e.z += dz * k; e.y = (e.y ?? 0) + dy * k;
+    if (k === 1) plan.climb!.shift();
+    if (!plan.climb!.length) plan.climb = undefined;
+  }
+
   /** the turns of the battle, once a second */
   function report(playerAlive: boolean) {
     while (cues.length && cues[0].at <= clock) say(cues.shift()!.text);
+    crescent(0);
+    crescent(1);
+    refill(0);
+    refill(1);
     const attackers = [[0, 0, 0], [0, 0, 0]], snipers = [0, 0], inside = [false, false];
     for (const e of list) {
       const p = e.alive ? plans.get(e) : null;
@@ -371,6 +460,7 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
   function die(e: Enemy, zone: "head" | "body", dirIn: THREE.Vector3, now: number) {
     e.alive = false; e.root.visible = false; e.flash.visible = false;
     alive[e.team]--;
+    lastDeath = clock;
     fallen[e.team][e.x < -HALF_X / 3 ? 0 : e.x > HALF_X / 3 ? 2 : 1]++;
     if (e.team === 1) kills++;
     e.root.updateMatrixWorld(true);
@@ -438,7 +528,7 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
     const p = chance * (hidden !== null && hidden < 3 ? COVERED : 1);
     if (e.tp) { aimAt.copy(eye); aimAt.y -= 0.18; } else aimAt.set(tx, ty + (ty ? 1.55 : 1.15), tz);
     const hit = Math.random() < p;
-    const dmg = (sniper ? SNIPER_DAMAGE : DAMAGE) * (Math.random() < HEADS ? 2 : 1);
+    const dmg = (sniper ? SNIPER_DAMAGE : WAR_DAMAGE) * (Math.random() < HEADS ? 2 : 1);
     let close = false;
     if (!hit) {
       const off = (0.4 + Math.random() * 2.2) * (Math.random() < 0.5 ? -1 : 1);
@@ -510,6 +600,8 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
     const plan = plans.get(e)!;
     let moving = false;
     const wasX = e.x, wasZ = e.z;
+    if (plan.climb) { climb(e, plan, dt); moving = true; }
+    if (plan.retreat && !plan.way.length) plan.retreat = false;
     if (plan.station && !plan.post && !plan.way.length) { plan.post = true; plan.go = clock + STATION; }
     // at its flag: a few stay on as its guard, never standing still; the rest carry the attack on
     if (plan.flag !== undefined && !plan.way.length) {
@@ -529,13 +621,13 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
         const k = e.speed * 0.8 * dt;
         e.x += plan.dodge.x * k; e.z += plan.dodge.z * k; moving = true;
         if ((plan.dodge.t -= dt) <= 0) plan.dodge = undefined;
-      } else if (has && dist < NEAR && !plan.blind && !plan.station && plan.flag === undefined && !finale && !e.y && (plan.cover || clock >= (plan.coverIn ?? 0)) && (plan.cover ??= findCover(e, plan, tx, tz, dist) ?? (plan.coverIn = clock + 1.5, null))) {
+      } else if (has && dist < NEAR && !plan.blind && !plan.station && !plan.retreat && plan.flag === undefined && !finale && !e.y && (plan.cover || clock >= (plan.coverIn ?? 0)) && (plan.cover ??= findCover(e, plan, tx, tz, dist) ?? (plan.coverIn = clock + 1.5, null))) {
         // to a low wall, a few rounds from behind it, then on: never settled there for long
         const c = plan.cover, gx = c.x - e.x, gz = c.z - e.z, g = Math.hypot(gx, gz);
         if (!c.there && g < 0.8) { c.there = true; c.until = clock + 2 + Math.random() * 2.5; }
         if (!c.there) { const k = Math.min(g, e.speed * 0.85 * dt); e.x += (gx / g) * k; e.z += (gz / g) * k; moving = true; }
         if (clock >= c.until) { plan.lastCover = c.box; plan.cover = null; plan.coverIn = clock + 3 + Math.random() * 4; }
-      } else if (has && dist < NEAR && !plan.blind && !plan.station && !plan.guard) {
+      } else if (has && dist < NEAR && !plan.blind && !plan.station && !plan.guard && !plan.retreat && !finale) {
         // in a fight: every few seconds a soldier picks its own way: on, back, to either side, or on a diagonal, or stands
         e.mvT -= dt;
         if (e.mvT <= 0) { e.mv = Math.floor(Math.random() * MOVES.length); e.mvT = 1 + Math.random() * 2.5; }
@@ -554,11 +646,11 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
         // advancing: down its lane while that lasts, then (or with a wall in the way) by whatever way leads to them
         const way = plan.way[0];
         let ax = 0, az = 0;
-        if (way && (plan.station || plan.guard || !(plan.blind && dist < NEAR))) {
+        if (way && (plan.station || plan.guard || plan.retreat || !(plan.blind && dist < NEAR))) {
           const gx = way[0] - e.x, gz = way[1] - e.z, g = Math.hypot(gx, gz);
           if (g < 2.5) plan.way.shift();
           else { ax = gx / g; az = gz / g; }
-        } else if (flows[e.team].step(e.x, e.z, heading)) { ax = heading.x; az = heading.z; }
+        } else if (!(finale && has && dist < HUNT_CLOSE && !plan.blind) && flows[e.team].step(e.x, e.z, heading)) { ax = heading.x; az = heading.z; }
         // nowhere left to walk to: keep shifting about rather than stand
         if (!ax && !az && !way) {
           e.mvT -= dt;
@@ -566,7 +658,7 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
           const [rho, tau] = MOVES[e.mv], ux = dx / dist, uz = dz / dist;
           ax = (ux * rho - uz * tau) * 0.7; az = (uz * rho + ux * tau) * 0.7;
         }
-        if (ax || az) { const k = e.speed * 0.8 * dt; e.x += ax * k; e.z += az * k; moving = true; }
+        if (ax || az) { const k = e.speed * 0.8 * (finale ? HUNT_PACE : 1) * dt; e.x += ax * k; e.z += az * k; moving = true; }
       }
     }
     // keep apart from each other and from you
@@ -658,7 +750,7 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
 
   const reset = () => {
     pending.length = 0;
-    plans.clear(); grid.clear(); held[0] = held[1] = 0; winner = null; finale = false; lastShot = 0;
+    plans.clear(); grid.clear(); held[0] = held[1] = 0; winner = null; finale = false; lastShot = 0; lastDeath = 0;
     called[0] = called[1] = false;
     newsIn = 0; feed = []; cues = []; said.clear();
     for (const a of [brought, sniperKills, ...fallen]) a.fill(0);
@@ -738,7 +830,7 @@ type Plan = { /** the flag it is making for, or (as a guard) walking about */ fl
     live: () => theirs.filter((e) => e.alive).flatMap((e) => e.hits),
     damage(e, zone, dirIn, now) {
       // your round does what anyone's does: DAMAGE, twice that to the head
-      e.hp -= zone === "head" ? DAMAGE * 2 : DAMAGE;
+      e.hp -= zone === "head" ? WAR_DAMAGE * 2 : WAR_DAMAGE;
       if (e.hp > 0) return false;
       die(e, zone, dirIn, now);
       return true;
