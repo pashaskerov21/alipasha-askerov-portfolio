@@ -967,6 +967,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
 
   function begin() {
     score = 0; streak = 0; burst = 0; hitId = 0;
+    // (a full magazine every round, whatever the last one ended on or the rifle held)
+    ammo = weapon.mag; reloading = false; reloadT = 0; reloadEmpty = false; roundsOut = 1;
     // (a new round starts its own count: the numbers must not carry over from the last one)
     stats.shots = stats.hits = stats.heads = stats.kills = stats.bestStreak = stats.longest = stats.shown = 0;
     hp = maxHp(); hurtN = 0; hurtDir = 0; lastFoeSnd = -1; dead = inWar() && !!setup.battle.watch; fell = false;
