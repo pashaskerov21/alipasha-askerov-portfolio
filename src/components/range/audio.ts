@@ -10,6 +10,15 @@ export function createAudio() {
   let master: GainNode | null = null;
   let noise: AudioBuffer | null = null;
   let muted = false;
+  /** recorded shots and blasts (public/playground/sounds); each kind has a few takes */
+  const SND = "/playground/sounds/";
+  const LIB = {
+    rifle: [1, 2, 3, 4].map((n) => `${SND}rifle${n}.ogg`),
+    heavy: [1, 2, 3, 4].map((n) => `${SND}heavy${n}.ogg`),
+    boom: [1, 2, 3, 4].map((n) => `${SND}boom${n}.ogg`),
+  };
+  /** how many sounds are playing, the room's echo, and the far roar of the battle (a bed under it all) */
+  let voices = 0, verb: GainNode | null = null, roarGain: GainNode | null = null, roar = 0, roarTimer = 0;
 
   // recorded sounds: fetched as soon as they are named, decoded once the context exists
   let files: SoundFiles = {};
@@ -52,8 +61,53 @@ export function createAudio() {
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // an outdoor echo: a tail of decaying noise, stereo
+    const conv = ctx.createConvolver(), len = Math.floor(ctx.sampleRate * 1.7), imp = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const ch = imp.getChannelData(c);
+      let lp = 0;
+      for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * 0.35; ch[i] = lp * Math.exp(-i / (ctx.sampleRate * 0.38)) * Math.min(1, i / (ctx.sampleRate * 0.012)); }
+    }
+    conv.buffer = imp;
+    verb = ctx.createGain();
+    verb.gain.value = 1;
+    const wetOut = ctx.createGain();
+    wetOut.gain.value = 0.5;
+    verb.connect(conv).connect(wetOut).connect(master);
+    // the roar of a distant battle: low-passed noise, louder with the shots that are too far to play one by one
+    const rs = ctx.createBufferSource(), rf = ctx.createBiquadFilter();
+    rs.buffer = noise; rs.loop = true;
+    rf.type = "lowpass"; rf.frequency.value = 380; rf.Q.value = 0.4;
+    roarGain = ctx.createGain();
+    roarGain.gain.value = 0;
+    rs.connect(rf).connect(roarGain).connect(master);
+    rs.start();
+    roarTimer = window.setInterval(() => { roar *= 0.92; if (ctx && roarGain) roarGain.gain.setTargetAtTime(Math.min(1, roar) * 0.16, ctx.currentTime, 0.25); }, 200);
     for (const u of raw.keys()) void decode(u);
+    for (const list of Object.values(LIB)) for (const u of list) want(u);
   };
+  const lib = (kind: keyof typeof LIB) => LIB[kind].map((u) => bufs.get(u)).filter((b): b is AudioBuffer => !!b);
+
+  /** one sound through its own little chain: filtered (duller far off), placed left or right, with some of it sent to the echo, late by `delay` s */
+  type Route = { gain: number; cutoff?: number; pan?: number; wet?: number; delay?: number; rate?: number };
+  const play = (b: AudioBuffer, r: Route) => {
+    if (!ctx || !master) return;
+    const s = ctx.createBufferSource();
+    s.buffer = b;
+    s.playbackRate.value = r.rate ?? 1;
+    let node: AudioNode = s;
+    if (r.cutoff) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = r.cutoff; f.Q.value = 0.5; node.connect(f); node = f; }
+    const v = ctx.createGain();
+    v.gain.value = r.gain;
+    node.connect(v); node = v;
+    if (r.pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, r.pan)); node.connect(p); node = p; }
+    node.connect(master);
+    if (r.wet && verb) { const w = ctx.createGain(); w.gain.value = r.wet; node.connect(w).connect(verb); }
+    voices++;
+    s.onended = () => { voices--; };
+    s.start(ctx.currentTime + (r.delay ?? 0));
+  };
+  const pickOf = (set: AudioBuffer[]) => set[Math.floor(Math.random() * set.length)];
 
   /**
    * A gunshot worked out sample by sample: the snap, the blast, the low punch, then two echoes and the rumble after;
@@ -81,22 +135,12 @@ export function createAudio() {
     for (let i = 0; i < len; i++) d[i] *= (0.95 / peak) * Math.min(1, (len - i) / (rate * 0.05));
     return buf;
   };
-  /** one shot of `g`: duller through `cutoff` the farther off, `delay` s late */
-  const bang = (g: Gun, gain: number, cutoff = 0, delay = 0) => {
+  /** one synthesised shot of `g` (when there is no recording yet) */
+  const bang = (g: Gun, r: Route) => {
     if (!ctx || !master) return;
     let set = takes.get(g);
     if (!set) takes.set(g, (set = Array.from({ length: 4 }, () => render(ctx!, g))));
-    const s = ctx.createBufferSource();
-    s.buffer = set[Math.floor(Math.random() * set.length)];
-    s.playbackRate.value = 0.94 + Math.random() * 0.12;
-    const v = ctx.createGain();
-    v.gain.value = gain;
-    if (cutoff) {
-      const f = ctx.createBiquadFilter();
-      f.type = "lowpass"; f.frequency.value = cutoff; f.Q.value = 0.5;
-      s.connect(f).connect(v).connect(master);
-    } else s.connect(v).connect(master);
-    s.start(ctx.currentTime + delay);
+    play(pickOf(set), { ...r, rate: 0.94 + Math.random() * 0.12 });
   };
   const FOE: Gun = { body: 1700, crack: 0.55, thump: 110, decay: 0.24, tail: 0.18 };
 
@@ -152,8 +196,14 @@ export function createAudio() {
     /** the shot: the blast, the supersonic crack, the punch, the action cycling, the echo */
     shot() {
       if (sample(files.shot, 0.55)) return;
-      const v = voice;
-      bang(v, 0.5);
+      const v = voice, take = lib("rifle");
+      if (take.length && ctx) {
+        // (the recorded rifle, pitched to this one's weight, with some echo behind it)
+        play(pickOf(take), { gain: 0.62, rate: (0.72 + v.body / 6000) * (0.97 + Math.random() * 0.06), wet: 0.18 });
+        hiss("bandpass", v.mech * (0.95 + Math.random() * 0.1), 4, 0.12, 0.03, 0.012);
+        return;
+      }
+      bang(v, { gain: 0.5 });
       hiss("bandpass", v.mech * (0.95 + Math.random() * 0.1), 4, 0.2, 0.035, 0.012);
       if (v.ring) tone(v.ring, 0.05, 0.12, 0.015, "triangle", v.ring * 0.97);
       if (v.rattle) hiss("highpass", 5200, 1, 0.07, 0.03, 0.03 + Math.random() * 0.03);
@@ -196,14 +246,32 @@ export function createAudio() {
       hiss("lowpass", 900, 0.7, 0.45, 0.14);
       hiss("highpass", 3200, 0.8, 0.12, 0.05);
     },
-    /** a foe's shot: a crack, later and quieter the farther it is */
-    foe(dist: number) {
-      bang(FOE, Math.max(0.14, 1.05 / (1 + dist / 70)), Math.max(1500, 12000 / (1 + dist / 45)), Math.min(0.3, dist / 343));
+    /** a foe's shot, from the left or right (`pan`): later, duller and with more echo the farther it is; when many fire at once the far ones are not played singly but feed the roar */
+    foe(dist: number, pan = 0, mg = false) {
+      if (!ctx) return;
+      if (dist > 60) roar = Math.min(1, roar + 0.012);
+      if (voices >= 16 && dist > 18) { roar = Math.min(1, roar + 0.03); return; }
+      if (dist > 55 && voices >= 9 && Math.random() < 0.6) { roar = Math.min(1, roar + 0.03); return; }
+      const route: Route = {
+        gain: Math.max(0.12, 1.05 / (1 + dist / 70)) * (mg ? 1.1 : 0.85),
+        cutoff: Math.max(1500, 12000 / (1 + dist / 45)),
+        pan: pan * (0.55 + 0.45 * Math.min(1, dist / 25)),
+        wet: Math.min(0.8, 0.12 + dist / 130),
+        delay: Math.min(0.3, dist / 343),
+      };
+      const far = lib("heavy"), near = lib("rifle");
+      // (far off, a deep boom with a tail; near, a crack; a machine gun lower and heavier)
+      const set = dist > 95 && far.length ? far : near;
+      if (set.length) play(pickOf(set), { ...route, rate: (mg ? 0.8 : 1) * (0.92 + Math.random() * 0.16) });
+      else bang(FOE, route);
     },
     /** a grenade goes off: the blast, deeper and duller the farther, and bits raining down if it was near */
-    boom(dist: number) {
-      const at = Math.min(0.35, dist / 343);
-      bang(BOOM, Math.max(0.1, 1.5 / (1 + dist / 18)), Math.max(300, 6000 / (1 + dist / 10)), at);
+    boom(dist: number, pan = 0) {
+      const at = Math.min(0.35, dist / 343), route: Route = { gain: Math.max(0.1, 1.5 / (1 + dist / 18)), cutoff: Math.max(300, 6000 / (1 + dist / 10)), pan: pan * (0.5 + 0.5 * Math.min(1, dist / 30)), wet: Math.min(0.85, 0.2 + dist / 100), delay: at };
+      const set = lib("boom");
+      // (the recorded blast, lowered so it is bigger, over the synthesised low punch)
+      if (set.length) play(pickOf(set), { ...route, rate: 0.7 + Math.random() * 0.2 });
+      bang(BOOM, { ...route, gain: route.gain * (set.length ? 0.55 : 1) });
       if (dist < 30) for (let i = 0; i < 6; i++) hiss("highpass", 2000 + Math.random() * 3000, 1, 0.08 * (1 - dist / 30), 0.04, at + 0.15 + Math.random() * 0.6);
     },
     /** your arm swings and the lever flies off */
@@ -216,6 +284,6 @@ export function createAudio() {
     rise(dist: number) { hiss("bandpass", 600, 2, 0.12 * (1 - Math.min(0.8, dist / 90)), 0.08, dist / 343); },
     beep(high: boolean) { tone(high ? 1320 : 880, 0.25, high ? 0.35 : 0.12, 0, "triangle"); },
     end() { tone(660, 0.3, 0.6, 0, "triangle", 330); },
-    dispose() { void ctx?.close(); ctx = null; },
+    dispose() { window.clearInterval(roarTimer); void ctx?.close(); ctx = null; verb = null; roarGain = null; },
   };
 }

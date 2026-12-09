@@ -64,8 +64,8 @@ export const aimById = (id: Aim) => AIMS.find((a) => a.id === id)!;
 /** the steel's burst of particles (from the targets): the foes break up the same way */
 export type Burst = (count: number, now: number, place: (i: number, out: THREE.Vector3) => number, push: (start: THREE.Vector3, out: THREE.Vector3) => void) => void;
 export type Hooks = {
-  /** a foe fired from `dist` metres away */
-  shot: (dist: number, ally?: boolean) => void;
+  /** a foe fired from `dist` metres away (from x, z; `mg`: a machine gun) */
+  shot: (dist: number, ally?: boolean, x?: number, z?: number, mg?: boolean) => void;
   /** a round landed on the shooter: `dmg` of health, fired from `from` */
   hurt: (dmg: number, from: THREE.Vector3) => void;
   /** a round went past close by */
@@ -354,7 +354,7 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
     if (hit || close) pending.push({ at: now + travel / TRACER_SPEED, from: e.root.position.clone(), hit });
     e.flash.visible = true; e.flashT = 0.06; e.kick = 1;
     e.flash.scale.setScalar(0.45 + e.dist * 0.012);
-    hooks.shot(e.dist);
+    hooks.shot(e.dist, false, e.x, e.z);
   }
 
   function step(e: Enemy, dt: number, now: number, eye: THREE.Vector3, hooks: Hooks, moving: number) {

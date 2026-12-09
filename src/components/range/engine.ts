@@ -786,13 +786,19 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     dead = true; fell = true; firing = false; aimOn = false; burst = 0;
     hud();
   }
+  /** where a sound at (x, z) lies across your view: -1 full left, 1 full right */
+  const panTo = (x: number, z: number) => {
+    cam.getWorldDirection(tv);
+    const fl = Math.hypot(tv.x, tv.z) || 1, rx = -tv.z / fl, rz = tv.x / fl, dx = x - cam.position.x, dz = z - cam.position.z, dl = Math.hypot(dx, dz) || 1;
+    return Math.max(-1, Math.min(1, (dx * rx + dz * rz) / dl));
+  };
   const foeHooks = {
-    shot: (d: number, ally?: boolean) => { if (now - lastFoeSnd > 0.022) { lastFoeSnd = now; audio.foe(ally ? d * 1.3 : d); } },
+    shot: (d: number, ally?: boolean, x?: number, z?: number, mg?: boolean) => { if (now - lastFoeSnd > 0.012) { lastFoeSnd = now; audio.foe(ally ? d * 1.3 : d, x === undefined || z === undefined ? 0 : panTo(x, z), !!mg); } },
     hurt: hurtPlayer,
     whiz: () => audio.whiz(),
     boom: (at: THREE.Vector3) => {
       const d = at.distanceTo(cam.position);
-      if (now - lastBoom > 0.07) { lastBoom = now; audio.boom(d); }
+      if (now - lastBoom > 0.07) { lastBoom = now; audio.boom(d, panTo(at.x, at.z)); }
       if (!calm) shake = Math.max(shake, Math.max(0, 1 - d / 35));
     },
     blasted: (n: number) => { score += n * 100; stats.kills += n; ev.news({ text: `Your grenade: ${n} down`, tone: "us" }); hud(); },

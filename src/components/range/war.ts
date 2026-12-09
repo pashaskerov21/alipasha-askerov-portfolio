@@ -245,6 +245,8 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     }
   }
   let flowIn = 0;
+  /** in the final hunt: a side that stays to hold its house keeps its guns manned */
+  const holds = [false, false];
   /** what each side knows of the other: an enemy seen by any of its soldiers (or that fired) is known to all of them for a few seconds; the time it was last seen */
   const spotted = [new Map<Enemy, number>(), new Map<Enemy, number>()];
   const heading = { x: 0, z: 0 };
@@ -519,6 +521,8 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     const keeps = alive[0] === alive[1] ? -1 : alive[0] < alive[1] ? 0 : 1;
     // fifty or more fewer than the other: that side does not go out at all, it stays by its house and defends it
     const weak = Math.abs(alive[0] - alive[1]) >= 50 ? (alive[0] < alive[1] ? 0 : 1) : -1;
+    if (keeps >= 0) holds[keeps] = true;
+    if (weak >= 0) holds[weak] = true;
     if (weak >= 0) {
       turtle[weak] = true;
       if (out[weak]) { out[weak] = false; houseOrder(weak, false); }
@@ -701,27 +705,55 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     for (let i = 0; i < 3; i++) takeGun(team);
   }
   function takeGun(team: number) {
-    if (finale) return;
+    if (finale && !holds[team]) return;
     const taken = new Set<number>();
-    let next: [Enemy, Plan] | null = null;
-    for (const [e, p] of plans) {
-      if (!e.alive || e.team !== team) continue;
-      if (p.seat !== undefined) taken.add(p.seat);
+    let next: [Enemy, Plan] | null = null, upper: [Enemy, Plan] | null = null, yard: [Enemy, Plan] | null = null, yd = 45;
+    const mir = team === 0 ? 1 : -1, doorZ = sideZ(team, HQ_U + 8);
+    const seat = (() => {
+      for (const [e, p] of plans) {
+        if (!e.alive || e.team !== team) continue;
+        if (p.seat !== undefined) taken.add(p.seat);
+      }
       if (yours?.team === team) taken.add(yours.seat);
-      // a spare first, then the reserve, then anyone holding the ground floor
-      if (p.post && !p.station && !p.climb && !e.y && p.grp === 2 && worth(p) > worth(next?.[1])) next = [e, p];
+      return GARRISON.findIndex((p, i) => onBalcony(p) && !taken.has(i));
+    })();
+    if (seat < 0) return;
+    const to = GARRISON[seat], x = to.x * mir, k = x < 0 ? -1 : 1;
+    for (const [e, p] of plans) {
+      if (!e.alive || e.team !== team || p.climb || p.mg) continue;
+      // the first to fill an empty gun: one upstairs; failing that, a spare, the reserve or anyone on the ground floor; failing that, one from the yard
+      if (p.post && !p.station && p.grp === 2 && (e.y ?? 0) > 1) { if (!upper || Math.abs(e.x - x) < Math.abs(upper[0].x - x)) upper = [e, p]; }
+      else if (p.post && !p.station && !e.y && p.grp === 2) { if (worth(p) > worth(next?.[1])) next = [e, p]; }
+      else if (!e.y && p.grp !== 2 && (p.grp === 3 || p.rear || p.back || p.patrol || p.station)) {
+        const d = Math.hypot(e.x, e.z - doorZ);
+        if (d < yd && !inHQ(1 - team, e.x, e.z)) { yd = d; yard = [e, p]; }
+      }
     }
-    const seat = GARRISON.findIndex((p, i) => onBalcony(p) && !taken.has(i));
-    if (seat < 0 || !next) return;
-    const [, plan] = next, to = GARRISON[seat], mirror = team === 0 ? 1 : -1, x = to.x * mirror, k = x < 0 ? -1 : 1;
     const at = (px: number, y: number, l: number): [number, number, number] => [px, y, sideZ(team, HQ_U + l)];
-    plan.spare = false; plan.reserve = false; plan.seat = seat; plan.mg = false;
-    plan.climb = [
-      at(k * 7.5, 0, 5), at(k * 11.5, 0, 9.5), at(k * 11.5, HQ_FLOOR, 18), // to the stairs and up
-      at(k * 14.3, HQ_FLOOR, 18.8), at(k * 14.3, HQ_FLOOR, 7.5), // back along the side of the upper floor
+    const finish: [number, number, number][] = [
       ...(Math.abs(to.x) > 15 ? [at(k * 16.8, HQ_FLOOR, 7.5)] : [at(k * 9.5, HQ_FLOOR, 2), at(k * 9.5, HQ_FLOOR, -1)]),
       at(x, HQ_FLOOR, to.l),
     ];
+    if (upper) {
+      const [e, plan] = upper;
+      plan.spare = false; plan.reserve = false; plan.seat = seat; plan.mg = false; plan.relocIn = clock + 5;
+      plan.climb = [[e.x, e.y ?? HQ_FLOOR, e.z], at(k * 14.3, HQ_FLOOR, 7.5), ...finish];
+    } else if (next) {
+      const [, plan] = next;
+      plan.spare = false; plan.reserve = false; plan.seat = seat; plan.mg = false;
+      plan.climb = [
+        at(k * 7.5, 0, 5), at(k * 11.5, 0, 9.5), at(k * 11.5, HQ_FLOOR, 18), // to the stairs and up
+        at(k * 14.3, HQ_FLOOR, 18.8), at(k * 14.3, HQ_FLOOR, 7.5), // back along the side of the upper floor
+        ...finish,
+      ];
+    } else if (yard) {
+      // (one of the men out in the yard runs in at the door and up the stairs to the gun)
+      const [e, plan] = yard;
+      plan.sq = undefined; plan.grp = 2; plan.post = true; plan.rear = false; plan.back = false; plan.patrol = false; plan.defender = false; plan.station = false;
+      plan.hold = false; plan.drive = false; plan.cover = null; plan.way = []; plan.seat = seat; plan.mg = false;
+      plan.home = { kind: "post", x: to.x, l: to.l, up: true, seat };
+      plan.climb = [[e.x, 0, e.z], ...housePath(team, to.x, to.l, true, true)];
+    }
   }
 
   /** the places on each floor with a way out to shoot through, beside the doors (own metres: x, l): upstairs the two in front and the two at the sides, down below the main door, the side doors and the back door */
@@ -1039,7 +1071,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     e.flash.visible = far < FLASHED; e.flashT = 0.06; e.kick = 1;
     e.flash.scale.setScalar((0.45 + far * 0.012) * (mg ? 2.2 : 1));
     if (mg) e.flash.visible = far < FLASHED * 2.5;
-    hooks.shot(far, e.team === 0);
+    hooks.shot(far, e.team === 0, e.x, e.z, !!mounting?.mg);
   }
 
   /** room to stand at (x, z) on the ground */
@@ -1405,7 +1437,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     warp = 1;
     pending.length = 0;
     siege.clear(); siegeIn = 0; supportIn = SUPPORT_AT; wave = 0; besieged[0] = besieged[1] = false; squads.length = 0;
-    for (const t of [0, 1]) { counter[t] = false; calm[t] = 0; rearNew[t] = false; attacking[t] = false; out[t] = false; waiting[t] = false; turtle[t] = false;  }
+    for (const t of [0, 1]) { counter[t] = false; calm[t] = 0; rearNew[t] = false; attacking[t] = false; out[t] = false; waiting[t] = false; turtle[t] = false; holds[t] = false; }
     plans.clear(); grid.clear(); held[0] = held[1] = 0; winner = null; finale = false; lastDeath = 0;
     newsIn = 0; feed = []; said.clear();
     for (const a of [brought, mgKills, ...fallen]) a.fill(0);
