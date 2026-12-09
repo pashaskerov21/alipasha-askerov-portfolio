@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, useCallback } from "react";
 import Link from "next/link";
-import { createRange, type Game as GameId, type Hit, type GroupId, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
+import { createRange, type Game as GameId, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
 import { AIMS, ALIVES, COUNTS, PLAYER_HP, WAR_HP, aimById, type Aim } from "./battle";
 import Deploy from "./Deploy";
-import { ARMY, GARRISON, FILLERS, SPARES, SIDE, SQUAD, STAGES, REAR } from "./formations";
+import { ARMY, GARRISON, SPARES, SIDE, SQUAD, REAR } from "./formations";
 import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
 import BattleReport from "./BattleReport";
 import type { News } from "./battle";
@@ -94,8 +94,7 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
     if (act === "jump") return en.jump();
     if (act === "grenade") return en.grenade();
     if (act === "gun") return en.toggleGun();
-    if (act === "order") { const o = (e.target as HTMLElement).closest<HTMLElement>("[data-order]")!.dataset.order!; return en.order(o === "auto" ? "auto" : (+o as 1 | 2 | 3 | 4)); }
-    if (act === "group") return en.selectGroup((e.target as HTMLElement).closest<HTMLElement>("[data-group]")!.dataset.group as GroupId);
+    if (act === "speed") return en.toggleSpeed();
     if (act === "join") { en.trigger(false); en.stick(0, 0); return en.join(); }
     e.currentTarget.setPointerCapture(e.pointerId);
     // the stick: a thumb on it moves the shooter, and does not turn the view
@@ -131,7 +130,8 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
         </button>
       </div>
       {/* right thumb, from the bottom: fire, the sight (small) above it, the reload above that; the crouch beside the sight */}
-      {hud.mates >= 0 && <button type="button" data-act="join" className={s.padJoin}>{hud.spec ? "Join fight" : "Command"}</button>}
+      {hud.mates >= 0 && <button type="button" data-act="join" className={s.padJoin}>{hud.spec ? "Join fight" : "Watch"}</button>}
+      {hud.mates >= 0 && hud.spec && <button type="button" data-act="speed" className={s.padSpeed} aria-pressed={hud.speed === 2}>{hud.speed === 2 ? "2×" : "1×"}</button>}
       <div className={s.padRight} hidden={hud.spec || hud.gun === "on"}>
         <button type="button" data-act="reload" className={s.padReload} aria-label="Reload" data-busy={hud.reloading ? "" : undefined} disabled={hud.infinite || (!hud.reloading && hud.ammo >= hud.mag)}>
           {/* a curved rifle magazine, a round showing at its lips */}
@@ -178,9 +178,6 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
           <b>{hud.grenades}</b>
         </button>
       )}
-      {hud.mates >= 0 && hud.spec && (
-        <CommandBar hud={hud} touch />
-      )}
       {hud.gun !== "none" && !hud.spec && <button type="button" data-act="gun" className={s.padGun}>{hud.gun === "on" ? `Leave gun · heat ${hud.heat}%` : "Take the gun"}</button>}
       {/* left thumb: the fire button over the stick */}
       <div className={s.padLeft}>
@@ -198,25 +195,6 @@ function Pad({ eng, hud, muted }: { eng: RefObject<RangeEngine | null>; hud: Hud
 }
 
 const SENS_KEY = "range:touch-sens";
-/** the commander's panel: the group your orders go to, and the stage to send it to */
-const GROUP_LIST: [GroupId, string, string][] = [["army", "Army", "Z"], ["reserve", "Reserve", "X"], ["house", "House", "V"], ["all", "All", "B"]];
-function CommandBar({ hud, touch }: { hud: Hud; touch?: boolean }) {
-  return (
-    <div className={s.cmd} data-touch={touch ? "" : undefined}>
-      <div className={s.cmdRow}>
-        {GROUP_LIST.map(([id, label, key], i) => (
-          <button key={id} type="button" data-act="group" data-group={id} aria-pressed={hud.group === id}>
-            {!touch && <kbd>{key}</kbd>}{label}{i < 3 && hud.groups[i] ? <i>{hud.groups[i].n}{hud.groups[i].stage > 1 ? ` · ${hud.groups[i].stage}` : ""}</i> : null}
-          </button>
-        ))}
-      </div>
-      <div className={s.cmdRow}>
-        {STAGES.map((label, i) => <button key={label} type="button" data-act="order" data-order={i + 1}>{!touch && <kbd>{i + 1}</kbd>}{label}</button>)}
-        <button type="button" data-act="order" data-order="auto">{!touch && <kbd>5</kbd>}Auto</button>
-      </div>
-    </div>
-  );
-}
 
 
 const readSens = () => {
@@ -242,7 +220,7 @@ function Game({ touch }: { touch: boolean }) {
   const eng = useRef<RangeEngine | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [load, setLoad] = useState(0);
-  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, grenades: 4, gun: "none", heat: 0, crouch: false, mates: -1, spec: false, commander: false, group: "army", groups: [] });
+  const [hud, setHud] = useState<Hud>({ ammo: 30, mag: 30, score: 0, streak: 0, mult: 1, time: 0, reloading: false, aim: false, hits: 0, heads: 0, shown: 0, left: 0, shots: 0, infinite: false, battle: false, hp: PLAYER_HP, hurt: 0, hurtDir: 0, foes: 0, kills: 0, mine: 0, grenades: 4, gun: "none", heat: 0, crouch: false, mates: -1, spec: false, commander: false, speed: 1 });
   const [hits, setHits] = useState<Hit[]>([]);
   const [count, setCount] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -363,7 +341,7 @@ function Game({ touch }: { touch: boolean }) {
             <span>You are</span>
             <div>
               <button type="button" aria-pressed={!bWatch} onClick={() => setBWatch(false)}>Soldier</button>
-              <button type="button" aria-pressed={bWatch} onClick={() => setBWatch(true)}>Commander</button>
+              <button type="button" aria-pressed={bWatch} onClick={() => setBWatch(true)}>Observer</button>
             </div>
             <p>{bWatch ? "Watch from above; join the fight when you like" : "In front of your house, with your army"}</p>
           </div>
@@ -457,6 +435,7 @@ function Game({ touch }: { touch: boolean }) {
           <div><dt>Hit</dt><dd>{hud.hits}</dd></div>
           <div data-head=""><dt>Head</dt><dd>{hud.heads}</dd></div>
           <div><dt>Shots</dt><dd>{hud.shots}</dd></div>
+          {battle && <div data-head=""><dt>Kills</dt><dd>{hud.mine}</dd></div>}
           {clearRound && <div><dt>Left</dt><dd>{hud.left}</dd></div>}
           {/* (a team battle shows both sides in the bar across the top instead) */}
           {battle && hud.mates < 0 && <div data-head=""><dt>Foes</dt><dd>{hud.foes}</dd></div>}
@@ -477,11 +456,10 @@ function Game({ touch }: { touch: boolean }) {
             <div className={s.news} role="status">{news.map((n) => <p key={n.id} data-tone={n.tone}>{n.text}</p>)}</div>
           </>
         )}
-        {hud.spec && <div className={s.fallen} data-cmd={hud.commander ? "" : undefined}><b>{hud.commander ? "Commander" : "You fell"}</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, Space up, Ctrl down"} · {hud.commander ? (touch ? "Join when ready" : "F to join") : `${hud.mates} of yours left · ${touch ? "Join fight" : "F"} to take a place`}</span></div>}
+        {hud.spec && <div className={s.fallen} data-cmd={hud.commander ? "" : undefined}><b>{hud.commander ? "Observer" : "You fell"}</b><span>{touch ? "Stick to fly, drag to look" : "W A S D to fly, Space up, Ctrl down"} · {hud.commander ? (touch ? "Join when ready" : "F to join") : `${hud.mates} of yours left · ${touch ? "Join fight" : "F"} to take a place`}</span></div>}
         {!touch && hud.mates >= 0 && !hud.spec && <div className={s.nades}><kbd>G</kbd>Grenade × {hud.grenades}</div>}
-        {!touch && hud.mates >= 0 && hud.spec && <CommandBar hud={hud} />}
         {!touch && hud.gun !== "none" && !hud.spec && <div className={s.gunPrompt}><kbd>E</kbd>{hud.gun === "on" ? <>Leave gun · heat {hud.heat}%<i style={{ width: `${hud.heat}%` }} /></> : "Machine gun"}</div>}
-        {!touch && hud.mates >= 0 && <div className={s.stepOut}><kbd>F</kbd>{hud.spec ? "Join the fight" : "Command"}</div>}
+        {!touch && hud.mates >= 0 && <div className={s.stepOut}><kbd>F</kbd>{hud.spec ? "Join the fight" : "Watch"}{hud.spec && <><kbd>T</kbd>{hud.speed === 2 ? "2×" : "1×"}</>}</div>}
         {battle && !hud.spec && (
           <>
             <div className={s.health} data-low={hud.hp <= maxHp * 0.3 ? "" : undefined}>
@@ -538,7 +516,7 @@ function Game({ touch }: { touch: boolean }) {
             <h1 className={s.title}>{battle ? (bMode === "war" ? <>{SIDE} vs {SIDE}.</> : <>1 vs {bCount}.</>) : <>Steel at 8 to {md.reach} m.</>}</h1>
             <p className={s.lede}>
               {battle && bMode === "war"
-                ? `Two headquarters, ${SIDE} a side: ${ARMY / SQUAD} squads of ${SQUAD} in your army, ${REAR} behind the rear walls, ${GARRISON.length} in the house with ${FILLERS.length} to fill the walls and ${SPARES.length} for the guns. Send the army, the reserve and the house to the stages of the field; support comes up behind your house. The enemy commands itself. Clear their headquarters and hold it, or drop them all.`
+                ? `Two headquarters, ${SIDE} a side: ${ARMY / SQUAD} squads of ${SQUAD} in your army, ${REAR} on the rear walls (eighty more come up from the sides when they go out), ${GARRISON.length} in the house with ${SPARES.length} spare for the guns. The army fights in the middle; support waits beside the house and goes in together when it is all up. Clear their headquarters and hold it, or drop them all.`
                 : battle
                 ? `The foes run out of the far end and shoot back, and they do not stop. You have ${PLAYER_HP} health, each of them 10, your round drops a foe, theirs takes 5 from you. Strafe, and crouch (Ctrl) behind the low walls; every hit you land gives some health back.`
                 : "A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier."}
@@ -645,7 +623,9 @@ function Game({ touch }: { touch: boolean }) {
           <dl className={s.stats}>
             {result.battle ? (
               <>
-                <div><dt>Foes down</dt><dd>{result.battle.kills}<i>of {result.battle.total}</i></dd></div>
+                {result.battle.war
+                  ? <div><dt>Your kills</dt><dd>{result.battle.mine}<i>your side dropped {result.battle.kills} of {result.battle.total}</i></dd></div>
+                  : <div><dt>Foes down</dt><dd>{result.battle.kills}<i>of {result.battle.total}</i></dd></div>}
                 {result.battle.war && <div><dt>Your side</dt><dd>{result.battle.war.left}<i>of {result.battle.war.of}{result.battle.war.fell ? " · you fell" : ""}</i></dd></div>}
                 <div><dt>Health left</dt><dd>{result.battle.hp}<i>{result.battle.taken} rounds hit you</i></dd></div>
                 <div><dt>Time</dt><dd>{clock(result.time)}</dd></div>
@@ -653,7 +633,7 @@ function Game({ touch }: { touch: boolean }) {
             ) : (
               <div><dt>Plates hit</dt><dd>{result.hits}<i>of {result.shown} that stood up</i></dd></div>
             )}
-            <div><dt>Headshots</dt><dd>{result.heads}<i>{pct(result.headRate)} of the hits</i></dd></div>
+            <div><dt>Headshots</dt><dd>{result.heads}<i>{pct(result.headRate)} of your hits</i></dd></div>
             <div><dt>Accuracy</dt><dd>{pct(result.accuracy)}<i>{result.hits} hits · {result.shots} shots</i></dd></div>
             {!result.clear && <div><dt>Best streak</dt><dd>{result.bestStreak}</dd></div>}
             {!result.clear && <div><dt>Longest hit</dt><dd>{result.longest} m</dd></div>}

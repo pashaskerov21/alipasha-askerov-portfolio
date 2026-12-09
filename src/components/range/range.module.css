@@ -453,6 +453,12 @@
 .dForms { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .dForms button { padding: 9px 6px; background: none; border: 1px solid var(--line); color: var(--dim); cursor: pointer; font: 500 11px/1.1 var(--font-mono), monospace; }
 .dForms button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.dForm { display: grid; gap: 8px; }
+.dForm > span { font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+.dForm div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.dForm button { height: 32px; padding: 0 6px; border: 1px solid var(--line, rgba(232,230,225,0.25)); background: transparent; color: var(--dim); font: 500 11px/1 var(--font-mono), monospace; letter-spacing: 0.06em; cursor: pointer; }
+.dForm button:hover { color: var(--fg); }
+.dForm button[aria-pressed="true"] { color: var(--bg); background: var(--fg); border-color: var(--fg); }
 .dActions { display: flex; gap: 8px; }
 .dActions > button:last-child { flex: 1; justify-content: center; padding-block: 12px; }
 @media (orientation: portrait) { .deploy { grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: center; } .deploy svg { height: auto; } }
@@ -506,3 +512,6 @@
 .cmd[data-touch] button { padding: 0 9px; height: 34px; font-size: 9px; }
 .dKeys { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; color: var(--dim); font: 500 11px/1.4 var(--font-mono), monospace; }
 .dKeys kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-right: 3px; background: var(--signal); color: #0e0e0c; font: inherit; font-weight: 700; }
+
+.pad .padSpeed { position: absolute; right: var(--pr); top: calc(var(--pt) + 104px); width: auto; height: 36px; padding: 0 14px; border-radius: 0; border-color: var(--signal); color: var(--signal); font: 500 10px/1 var(--font-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+.pad .padSpeed[aria-pressed="true"] { background: var(--signal); color: #0e0e0c; }

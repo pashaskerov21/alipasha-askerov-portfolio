@@ -479,11 +479,6 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
 
 /** a team battle's orders to your side: how it moves, and where it fires (null: wherever it likes) */
 /** what the engine needs of a fight: the 1-vs-N battleground and the team battle both have it */
-/** what the commander can order */
-/** the groups of a side, and a stage to send one to (4 is the assault); Auto hands your side to its officers */
-export type Command = { group: "army" | "reserve" | "house" | "all"; stage: 1 | 2 | 3 | 4 } | "auto";
-/** how many are in a group, and the stage it was last sent to */
-export type Group = { n: number; stage: number };
 
 /** a mounted machine gun: where its gunner stands, and the way it points at rest (a soldier's heading) */
 export type Mount = { team: number; seat: number; x: number; z: number; rest: number };
@@ -493,9 +488,9 @@ export type Fight = {
   gunNear?(x: number, y: number, z: number): Mount | null;
   man?(m: Mount | null): void;
   aimGun?(heading: number, pitch: number): void;
+  /** the speed of the fight (2 while you watch at double speed), so that rounds in the air keep pace with it */
+  warp?(k: number): void;
   /** the commander's word; the reply is for the screen */
-  command?(c: Command): News | null;
-  groups?(): Group[];
   begin(s: BattleSetup, limitedAmmo?: boolean): void;
   blockRay(o: THREE.Vector3, d: THREE.Vector3, max: number): number | null;
   clear(): void;
