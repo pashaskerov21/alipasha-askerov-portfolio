@@ -134,7 +134,7 @@ export function floorAt(x: number, z: number, y: number): number {
     const l = (t === 0 ? z - MID_Z : MID_Z - z) - HQ_U;
     if (l < -3 || l > 20 || Math.abs(x) > 18) continue;
     const take = (h: number) => { if (h > best && h <= y + 0.7) best = h; };
-    if (l >= STAIR_L0 && l <= STAIR_L1 && STAIRS.some(([a, b]) => x > a && x < b)) take((F * (l - STAIR_L0)) / (STAIR_L1 - STAIR_L0));
+    if (l >= STAIR_L0 && l <= STAIR_L1 && STAIRS.some(([a, b]) => x > a && x < b)) take(F * Math.ceil((l - STAIR_L0) / 0.8 - 1e-6) / 10);
     for (const p of HQ) if (p.slab && x >= p.x0 && x <= p.x1 && l >= p.l0 && l <= p.l1) take(p.h);
   }
   return best;
@@ -160,7 +160,7 @@ export function createCover(scene: THREE.Scene, fill: THREE.Material, edge: THRE
     const solid = COVER.map((b) => box(b));
     for (const t of [0, 1]) for (const [a, c] of STAIRS) for (let i = 0; i < 10; i++) {
       const l = STAIR_L0 + (i + 0.5) * 0.8;
-      solid.push(new THREE.BoxGeometry(c - a, 0.16, 0.8).translate((a + c) / 2, (F * (i + 1)) / 10 - 0.08, sideZ(t, HQ_U + l)));
+      { const h = (F * (i + 1)) / 10; solid.push(new THREE.BoxGeometry(c - a, h, 0.8).translate((a + c) / 2, h / 2, sideZ(t, HQ_U + l))); }
     }
     const outlines = solid.map((g) => new THREE.EdgesGeometry(g));
     const bands = COVER.filter((b) => !b.slab).map((b) => box(b, 0.02, 0.05, b.h - 0.03));

@@ -23,8 +23,7 @@ const RALLY_L = -90; // where they gather, from the other headquarters' front wa
 const MOST = 110; // never waits for more than this many
 const WAIT = 32; // nor longer than this (s)
 const MOVE = 30; // the longest the whole force waits beside its doors (s)
-const AGAIN = 20; // a survivor of an assault joins the next one after this (s)
-const START = 30; // the first gathering is not before this (s): the opening is fought across the middle
+const AGAIN = 20; // a survivor of an assault is not taken into the next one before this (s), unless ordered
 /** the ring round the building: half-width, and its reach in front of and behind the middle (l = 10) */
 const RX = 32, FRONT = 28, BACK = 17;
 /** the doors, as the ring's angle: front, the two sides, and the back */
@@ -99,10 +98,10 @@ export function createSiege(tell: (n: SiegeNews) => void, breach: (u: Soldier, a
   }
 
   /** `all`: ordered to, so those still back by their own lines and those out at the flags come too */
-  function enlist(plans: Map<Soldier, SiegeOrder>, clock: number, team: number, held: boolean, all = false) {
+  function enlist(plans: Map<Soldier, SiegeOrder>, clock: number, team: number, held: boolean, all = false, pick: (p: SiegeOrder) => boolean = () => true) {
     let sq = forces.find((f) => f.team === team && f.state === "rally");
     for (const [u, p] of plans) {
-      if (!u.alive || u.team !== team || p.squad || p.defender || p.post || p.station || p.climb) continue;
+      if (!u.alive || u.team !== team || p.squad || p.defender || p.post || p.station || p.climb || !pick(p)) continue;
       if (all) { p.flag = undefined; p.retreat = false; }
       else if (p.flag !== undefined || p.retreat) continue;
       if (p.stormed !== undefined && clock - p.stormed < AGAIN) continue;
@@ -150,8 +149,7 @@ export function createSiege(tell: (n: SiegeNews) => void, breach: (u: Soldier, a
     });
   }
 
-  function update(plans: Map<Soldier, SiegeOrder>, clock: number, holds: (team: number) => boolean) {
-    for (const team of [0, 1]) if (clock > START) enlist(plans, clock, team, holds(team));
+  function update(plans: Map<Soldier, SiegeOrder>, clock: number) {
     for (let n = forces.length - 1; n >= 0; n--) {
       const sq = forces[n];
       sq.members = sq.members.filter((u) => u.alive && plans.get(u)?.squad === sq);
@@ -160,9 +158,7 @@ export function createSiege(tell: (n: SiegeNews) => void, breach: (u: Soldier, a
       if (sq.state === "rally") {
         // (those still on their way fall in as they come: the order to go takes them all)
         // how many it can hope for: those with it and those of its side still on their way out
-        let afield = 0;
-        for (const [u, p] of plans) if (u.alive && u.team === sq.team && !p.post && !p.defender && p.flag === undefined && (!p.squad || p.squad === sq)) afield++;
-        const want = Math.max(3, Math.min(MOST, Math.ceil(afield * 0.7)));
+        const want = Math.max(3, Math.min(MOST, Math.ceil(sq.members.length * 0.85)));
         if (there >= want || (clock - sq.since > WAIT && there >= Math.min(3, sq.members.length))) {
           launch(plans, sq, clock);
         }
@@ -175,9 +171,9 @@ export function createSiege(tell: (n: SiegeNews) => void, breach: (u: Soldier, a
   }
 
   /** go now, with everyone who can */
-  function attack(plans: Map<Soldier, SiegeOrder>, clock: number, team: number) {
+  function attack(plans: Map<Soldier, SiegeOrder>, clock: number, team: number, pick: (p: SiegeOrder) => boolean) {
     for (const p of plans.values()) if (p.stormed !== undefined) p.stormed = -AGAIN;
-    enlist(plans, clock, team, false, true);
+    enlist(plans, clock, team, false, true, pick);
     for (const sq of forces) if (sq.team === team && sq.state === "rally" && sq.members.length) launch(plans, sq, clock);
   }
   /** break up what a side has gathered */
@@ -190,7 +186,7 @@ export function createSiege(tell: (n: SiegeNews) => void, breach: (u: Soldier, a
   }
 
   return {
-    update, attack, drop,
+    update, attack, drop, free,
     /** everyone is on its own again */
     clear(plans?: Map<Soldier, SiegeOrder>) {
       if (plans) for (const p of plans.values()) if (p.squad) free(p);

@@ -18,11 +18,11 @@ export type Aim = "rookie" | "veteran" | "elite";
 export type News = { text: string; tone: "us" | "them" | "info" };
 /** a team battle told in numbers (pairs are [yours, theirs]; thirds are left, middle, right as you see the field) */
 export type Report = {
-  formation: [string, string]; reinforcements: [number, number]; guns: [number, number];
+  reinforcements: [number, number]; guns: [number, number];
   /** the fallen in each third of the field */
   fallen: [[number, number, number], [number, number, number]];
 };
-export type BattleSetup = { total: number; alive: number; aim: Aim; /** the headquarters battle */ war?: boolean; /** the headquarters battle: how your attackers are laid out */ formation?: import("./formations").FormationId; /** a team battle you start as the commander: out of the fight, with a free camera, until you join it */ watch?: boolean };
+export type BattleSetup = { total: number; alive: number; aim: Aim; /** the headquarters battle */ war?: boolean; /** a team battle you start as the commander: out of the fight, with a free camera, until you join it */ watch?: boolean };
 
 export const PLAYER_HP = 100;
 export const ENEMY_HP = 10;
@@ -480,7 +480,10 @@ export function createBattle(scene: THREE.Scene, touch: boolean, burst: Burst, b
 /** a team battle's orders to your side: how it moves, and where it fires (null: wherever it likes) */
 /** what the engine needs of a fight: the 1-vs-N battleground and the team battle both have it */
 /** what the commander can order */
-export type Command = "attack" | "defend" | "auto";
+/** the groups of a side, and a stage to send one to (4 is the assault); Auto hands your side to its officers */
+export type Command = { group: "army" | "reserve" | "house" | "all"; stage: 1 | 2 | 3 | 4 } | "auto";
+/** how many are in a group, and the stage it was last sent to */
+export type Group = { n: number; stage: number };
 
 /** a mounted machine gun: where its gunner stands, and the way it points at rest (a soldier's heading) */
 export type Mount = { team: number; seat: number; x: number; z: number; rest: number };
@@ -492,6 +495,7 @@ export type Fight = {
   aimGun?(heading: number, pitch: number): void;
   /** the commander's word; the reply is for the screen */
   command?(c: Command): News | null;
+  groups?(): Group[];
   begin(s: BattleSetup, limitedAmmo?: boolean): void;
   blockRay(o: THREE.Vector3, d: THREE.Vector3, max: number): number | null;
   clear(): void;

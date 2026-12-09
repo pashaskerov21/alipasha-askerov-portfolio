@@ -151,9 +151,9 @@ export function createAudio() {
     },
     /** the shot: the blast, the supersonic crack, the punch, the action cycling, the echo */
     shot() {
-      if (sample(files.shot, 1.15)) return;
+      if (sample(files.shot, 0.55)) return;
       const v = voice;
-      bang(v, 1.1);
+      bang(v, 0.5);
       hiss("bandpass", v.mech * (0.95 + Math.random() * 0.1), 4, 0.2, 0.035, 0.012);
       if (v.ring) tone(v.ring, 0.05, 0.12, 0.015, "triangle", v.ring * 0.97);
       if (v.rattle) hiss("highpass", 5200, 1, 0.07, 0.03, 0.03 + Math.random() * 0.03);
@@ -198,7 +198,7 @@ export function createAudio() {
     },
     /** a foe's shot: a crack, later and quieter the farther it is */
     foe(dist: number) {
-      bang(FOE, Math.max(0.05, 0.6 / (1 + dist / 20)), Math.max(550, 11000 / (1 + dist / 12)), Math.min(0.3, dist / 343));
+      bang(FOE, Math.max(0.14, 1.05 / (1 + dist / 70)), Math.max(1500, 12000 / (1 + dist / 45)), Math.min(0.3, dist / 343));
     },
     /** a grenade goes off: the blast, deeper and duller the farther, and bits raining down if it was near */
     boom(dist: number) {

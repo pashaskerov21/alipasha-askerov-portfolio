@@ -1,103 +1,71 @@
 /** how the headquarters battle's sides are made up (no 3D here: the setup screen reads it too) */
 
-import { HQ_U, REAR_U, START_U } from "./field";
+import { HQ_U, REAR_U } from "./field";
 
-export type FormationId = "center" | "pincer" | "line" | "turan";
-/** `lanes`: attackers on the side's own left, middle and right */
-export type Formation = { id: FormationId; label: string; lanes: [number, number, number]; note: string };
-
-export const FORMATIONS: Formation[] = [
-  { id: "center", label: "Strong centre", lanes: [60, 170, 60], note: "Weight in the middle, thin flanks" },
-  { id: "pincer", label: "Strong flanks", lanes: [120, 50, 120], note: "Weight on both flanks, a thin middle" },
-  { id: "line", label: "Even", lanes: [90, 110, 90], note: "All three alike" },
-  { id: "turan", label: "Turan", lanes: [80, 130, 80], note: "The centre feigns a retreat, then both wings close in a crescent" },
+/** a headquarters' own soldiers: x across, l from its front wall, `up` on the upper floor, `mg` at a machine gun */
+type Post = { x: number; l: number; up?: boolean; mg?: boolean };
+const POSTS: Post[] = [
+  // ten machine guns on the balconies: six along the front rail, two on each side one
+  ...[-12, -7, -2.5, 2.5, 7, 12].map((x) => ({ x, l: -2.3, up: true })),
+  ...[-16.8, 16.8].flatMap((x) => [6, 11].map((l) => ({ x, l, up: true }))),
+  // the ground floor: the hall, the rooms behind it and the command room
+  { x: -1.2, l: 6 }, { x: 1.2, l: 6 }, { x: -11, l: 3 }, { x: 11, l: 3 },
+  ...[-12, -8.5, -4.5, 4.5, 8.5, 12].map((x) => ({ x, l: 2.5 })),
+  ...[-3, 3].map((x) => ({ x, l: 16 })), ...[-4, 4].flatMap((x) => [14, 18].map((l) => ({ x, l }))),
+  { x: -7.5, l: 10 }, { x: 7.5, l: 10 },
+  // the upper floor: ten more, at the head of the stairs and down the strips beside the stairwell
+  ...[-14.4, -12.5, -10.5, 10.5, 12.5, 14.4].map((x) => ({ x, l: 19, up: true })),
+  ...[-14.5, 14.5].flatMap((x) => [12, 15].map((l) => ({ x, l, up: true }))),
 ];
-
-/** the headquarters' own 120 (in the building and round it), six of them on machine guns: x across, l from its front wall, `up` on a balcony */
-export const GARRISON: { x: number; l: number; up?: boolean; mg?: boolean }[] = [
-  ...[-9.5, -6.5, 6.5, 9.5].map((x) => ({ x, l: -4.8 })), // behind the sandbags
-  { x: -1.2, l: 6 }, { x: 1.2, l: 6 }, { x: -11, l: 3 }, { x: 11, l: 3 }, // the hall
-  { x: -3, l: 16 }, { x: 3, l: 16 }, // the command room
-  ...[-7.5, -2.5, 2.5, 7.5].map((x) => ({ x, l: -2.2, up: true })), // the front balcony
-  ...[-12.5, -5.5, 5.5, 12.5].map((x) => ({ x, l: -2.4, up: true, mg: true })), // four machine guns on it
-  { x: -16.8, l: 7, up: true }, { x: -16.8, l: 13, up: true }, { x: 16.8, l: 7, up: true }, { x: 16.8, l: 13, up: true },
-  // round the building: 8 in front, 4 down each side, and 4 more up on the front balcony
-  ...[-23, -20, -17, -14, 14, 17, 20, 23].map((x) => ({ x, l: -6.5 })),
-  ...[-22, 22].flatMap((x) => [3, 6, 13, 16].map((l) => ({ x, l }))),
-  ...[-10, 10].map((x) => ({ x, l: -2.2, up: true })),
-  // 30 more defenders: between those along the front rail (one row, so no gunner stands in another's way), then the rooms
-  ...[-13.8, -8.7, -4, -1, 1, 4, 8.7, 13.8].map((x) => ({ x, l: -2.3, up: true })),
-  ...[-16.8, 16.8].flatMap((x) => [4.5, 10, 15.5].map((l) => ({ x, l, up: true }))),
-  ...[-9.5, 9.5].map((x) => ({ x, l: 1.4, up: true })), // upstairs, at the doors to the front balcony
-  ...[-4, 4].map((x) => ({ x, l: 3, up: true })),
-  ...[-13.4, 13.4].map((x) => ({ x, l: 7.5, up: true })), // and to the side ones
-  ...[-12, -8.5, -4.5, 4.5, 8.5, 12].map((x) => ({ x, l: 2.5 })), // downstairs, behind the front wall
-  ...[-4, 4].flatMap((x) => [14, 18].map((l) => ({ x, l }))), // the command room
-  // a machine gun on each side balcony
-  ...[-16.8, 16.8].map((x) => ({ x, l: 8.7, up: true, mg: true })),
-  // an outer line before the front, along the sides and behind, by the back door
-  ...[-19, -17, -15, -13, -11, -9, -7, -5, 5, 7, 9, 11, 13, 15, 17, 19].map((x) => ({ x, l: -12 })),
-  ...[-26.5, 26.5].flatMap((x) => [4, 7, 13, 16].map((l) => ({ x, l }))),
-  ...[-14, -11, -8, -5, 5, 8, 11, 14].map((x) => ({ x, l: 23.5 })),
-  // and more at every wall inside
-  ...[-13.6, -7, 7, 13.6].map((x) => ({ x, l: 1.4 })),
-  ...[-7.5, 7.5].flatMap((x) => [10, 13].map((l) => ({ x, l }))),
-  ...[-3, 3].map((x) => ({ x, l: 10 })),
-  ...[-11, -7, -2, 2, 7, 11].map((x) => ({ x, l: 5.5, up: true })),
-];
-export const REAR = 30;
 /** a place out on a balcony: each has a machine gun fixed to it, that stays when its gunner falls */
-export const onBalcony = (p: (typeof GARRISON)[number]) => !!p.up && (p.l < 0 || Math.abs(p.x) > 15);
-for (const p of GARRISON) p.mg = onBalcony(p);
-/** more on the ground floor, to go up and take the place of whoever falls on a balcony */
+export const onBalcony = (p: Post) => !!p.up && (p.l < 0 || Math.abs(p.x) > 15);
+for (const p of POSTS) p.mg = onBalcony(p);
+export const GARRISON = POSTS;
+
+export const REAR = 30;
+/** more on the ground floor, to go up and take the place of whoever falls at a machine gun */
 export const SPARES: { x: number; l: number }[] = [3.8, 5.4].flatMap((l) => [-10, -7.5, -5.5, -3.5, -1.2, 1.2, 3.5, 5.5, 7.5, 10].map((x) => ({ x, l })));
-/** waiting on the ground floor: they take over the rear walls when the rear line leaves, then follow it */
-export const RESERVE: { x: number; l: number }[] = Array.from({ length: 50 }, (_, i) => ({ x: -12 + (i % 13) * 2, l: 7.2 + Math.floor(i / 13) * 1.2 }));
-export const ATTACKERS = 290;
-/** each side, all told */
-export const SIDE = ATTACKERS + REAR + GARRISON.length + RESERVE.length + SPARES.length;
+/** waiting on the ground floor: they take the rear walls when the rear line goes out to attack */
+export const FILLERS: { x: number; l: number }[] = Array.from({ length: REAR }, (_, i) => ({ x: -12 + (i % 13) * 2, l: 7.2 + Math.floor(i / 13) * 1.2 }));
 
-export const LANE_X = 66; // the flank lanes' middle
+/** squads of this many; the army is this many squads; support comes in squads too */
+export const SQUAD = 20, SQUADS = 10;
+export const ARMY = SQUAD * SQUADS;
+/** each side, all told, at the start */
+export const SIDE = ARMY + REAR + GARRISON.length + FILLERS.length + SPARES.length;
 
-/** where a formation's attackers stand at the start: x as the side itself sees it, u metres back from the middle */
-export function attackerSpots(f: Formation) {
-  return f.lanes.flatMap((n, lane) => Array.from({ length: n }, (_, i) => {
-    const col = i % 10, rank = Math.floor(i / 10);
-    // Turan's wings start far back and wide, out of the way; everyone else in ranks in its lane
-    const wing = f.id === "turan" && lane !== 1;
-    return { lane, i, col, rank, ranks: Math.ceil(n / 10), x: (lane - 1) * (wing ? WING_X : LANE_X) + (col - 4.5) * (wing ? 2.2 : 3.6), u: wing ? START_U + 24 + rank * 3 : START_U + rank * 3.2 };
-  }));
-}
+/** the stages of the field: 1 round the house, 2 your half, 3 theirs, 4 the assault on their house */
+export const STAGES = ["Round the house", "Your half", "Their half", "Assault"];
+/** the line of stage 2 and of stage 3, as metres from the middle toward a side's own back */
+export const STAGE_U = [0, 0, REAR_U - 18, -36];
 
-/**
- * Turan, as its own side sees the field: how far out the wings ride, how far back the centre falls, and where each of
- * a wing ends up: on a crescent behind those who followed, its horns reaching back along their sides.
- */
-export const WING_X = 82, TURAN_BACK = REAR_U - 12;
-export function wingRoute(side: number, col: number, rank: number): [number, number][] {
-  const reach = col / 9; // 0 at the horn's tip, 1 where the two wings meet
-  const end: [number, number] = [side * (60 - reach * 56) + side * rank * 1.5, 34 - Math.sin(reach * Math.PI / 2) * 30 - rank * 2.6];
-  return [[side * WING_X, 40], [side * 70, end[1]], end];
-}
-
-/**
- * An attacker's orders: when it sets off (s) and the points it makes for, as its own side sees the field (x across,
- * u metres back from the middle, negative in the other half). The middle goes at the front of the headquarters, a
- * flank round to the side door on its side.
- */
-export function attackerRoute(f: Formation, { lane, col, rank }: ReturnType<typeof attackerSpots>[number]) {
-  const side = lane - 1, cx = side * LANE_X;
-  // (as the sketch plays it; in the battle the retreat and the wings wait on what the enemy does)
-  if (f.id === "turan") {
-    const x = cx + (col - 4.5) * 2.6;
-    if (side === 0) return { go: 0, way: [[x, 2], [x, TURAN_BACK - rank * 2], [x * 0.9, 46 - rank * 2]] as [number, number][] };
-    return { go: 24, way: wingRoute(side, col, rank) };
+/** where a soldier stands in a squad: across, and metres back from its front. The seven shapes are used in turn */
+export const PATTERNS = 7;
+export function patternAt(pat: number, j: number): [number, number] {
+  const rows = (sizes: number[], gap: number, back: number): [number, number] => {
+    let r = 0, i = j;
+    while (r < sizes.length - 1 && i >= sizes[r]) { i -= sizes[r]; r++; }
+    return [(i - (sizes[r] - 1) / 2) * gap, r * back];
+  };
+  switch (pat % PATTERNS) {
+    case 0: return [((j % 10) - 4.5) * 1.5, Math.floor(j / 10) * 1.6]; // two ranks
+    case 1: return rows([1, 2, 3, 4, 5, 5], 1.7, 1.5); // a wedge
+    case 2: return [((j % 4) - 1.5) * 1.6, Math.floor(j / 4) * 1.8]; // a column
+    case 3: return rows([7, 6, 7], 1.7, 1.8); // three ranks, the middle one short
+    case 4: return j < 6 ? [(j - 2.5) * 1.8, 0] : j < 12 ? [(j - 8.5) * 1.8, 6] : [j % 2 ? 4.5 : -4.5, 1.5 + Math.floor((j - 12) / 2) * 1.4]; // a hollow box
+    case 5: { const r = Math.floor(j / 5), i = j % 5; return [(i - 2 + r * 1.2 - 1.8) * 1.6, r * 1.5]; } // an echelon
+    default: return rows([2, 4, 6, 4, 2, 2], 1.6, 1.5); // a diamond
   }
-  const go = 0;
-  const way: [number, number][] = [
-    [cx + (col - 4.5) * 2, 0],
-    [cx * 0.75 + (col - 4.5) * 1.5, -(REAR_U - 8)],
-    side === 0 ? [(col - 4.5) * 0.8, -(HQ_U - 12)] : [side * 26, -(HQ_U + 10)],
-  ];
-  return { go, way };
+}
+
+/**
+ * Where squad number `slot` stands at a stage (its centre: across, and metres back from the middle): round the house on
+ * both sides at stage 1, in a line across the field at 2 and 3 (further ranks behind).
+ */
+export function slotAt(stage: number, slot: number): [number, number] {
+  if (stage <= 1) {
+    const s = slot % 2 ? 1 : -1, k = slot >> 1, col = k % 4, row = Math.floor(k / 4) % 3;
+    return [s * (33 + col * 14), HQ_U + 8 - row * 10];
+  }
+  return [((slot % 10) - 4.5) * 17, STAGE_U[stage] + Math.floor(slot / 10) * 11];
 }

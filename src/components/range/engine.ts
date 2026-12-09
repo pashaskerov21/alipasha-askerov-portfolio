@@ -6,7 +6,7 @@ import { loadCloud, gunPoints, solidRifle, landmarks as findLandmarks, magPoints
 import { buildOptic, glass, lens, type Hardware, type OpticModel } from "./optics";
 import { createAudio } from "./audio";
 import { createBattle, EYE_CROUCH, EYE_STAND, HEAL_BODY, HEAL_HEAD, PLAYER_HP, WAR_HP, PLAYER_X, PLAYER_Z_MIN, PLAYER_Z_MAX, type BattleSetup, type Enemy, type Fight } from "./battle";
-import type { Command, Mount, News, Report } from "./battle";
+import type { Command, Group, Mount, News, Report } from "./battle";
 import { createWar, ARENA_X, WAR_START_Z } from "./war";
 import { floorAt, pushOut, sideZ, HALF_Z, MID_Z } from "./cover";
 import { SOUNDS, modeById, opticById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type WeaponId } from "./weapons";
@@ -27,7 +27,10 @@ export type Hud = {
   crouch: boolean; /** a team battle you command: you can join and leave it */ commander: boolean;
   /** team battle: your side still standing besides you (-1 when it is not one), and whether you have fallen and are watching */
   mates: number; spec: boolean;
+  /** a team battle: the group your orders go to, and each group's size and last stage */
+  group: GroupId; groups: Group[];
 };
+export type GroupId = "army" | "reserve" | "house" | "all";
 export type Hit = { id: number; points: number; head: boolean; dist: number; mult: number; /** battleground: health won back for the foe */ heal?: number };
 export type Result = {
   score: number; shots: number; hits: number; heads: number; accuracy: number; headRate: number;
@@ -68,7 +71,7 @@ const isClear = (s: Setup) => s.game === "range" && s.secs < 0;
 const isInfinite = (s: Setup) => s.ammo === "infinite";
 // the best score (timed rounds) or the best time (clear); infinite ammo keeps its own; a battleground round keeps its own by size and aim
 const bestKey = (s: Setup) => s.game === "battle"
-  ? `range:battle:${s.weapon}:${s.battle.total}:${s.battle.alive}:${s.battle.aim}${s.battle.war ? `:hq:${s.battle.formation}${s.battle.watch ? ":cmd" : ""}` : ""}${isInfinite(s) ? ":inf" : ""}`
+  ? `range:battle:${s.weapon}:${s.battle.total}:${s.battle.alive}:${s.battle.aim}${s.battle.war ? `:squads${s.battle.watch ? ":cmd" : ""}` : ""}${isInfinite(s) ? ":inf" : ""}`
   : `range:${isClear(s) ? "time" : "best"}:${s.weapon}:${isClear(s) ? "" : s.secs + ":"}${s.mode}${isInfinite(s) ? ":inf" : ""}`;
 const readBest = (s: Setup) => {
   try {
@@ -97,8 +100,9 @@ const JUMP = 5, FALL = 13.5;
 const NADES = 4, NADE_BACK = 12;
 /** your mounted gun: seconds between rounds, its cone (radians), and the heat each round adds (1: seized) */
 const MG_EVERY = 0.07, MG_SPREAD = 0.009, MG_HEAT = 0.011;
-/** the commander's keys */
-const ORDERS: Record<string, Command> = { Digit1: "attack", Digit2: "defend", Digit3: "auto" };
+/** the commander's keys: a stage (1 to 4; 5 is Auto), and the group it goes to */
+const STAGES: Record<string, 1 | 2 | 3 | 4> = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 };
+const GROUPS: Record<string, GroupId> = { KeyZ: "army", KeyX: "reserve", KeyV: "house", KeyB: "all" };
 /** as high as the commander may fly (m) */
 const SKY = 150;
 
@@ -338,12 +342,16 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   // grenades: how many in hand, and the time to the next one; and the shake of a blast
   let grenades = NADES, nadeIn = NADE_BACK, throwIn = 0, shake = 0, lastBoom = -1;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  /** commanding: an order to your side */
+  /** commanding: the group the next order goes to, and an order to it (a stage, or Auto for your officers) */
+  let group: GroupId = "army";
   const command = (c: Command) => {
     if (!inWar() || !dead || phase !== "live" || endAt >= 0) return;
     const reply = war.command?.(c);
     if (reply) ev.news(reply);
+    hud();
   };
+  const selectGroup = (g: GroupId) => { group = g; hud(); };
+  const order = (o: 1 | 2 | 3 | 4 | "auto") => command(o === "auto" ? "auto" : { group, stage: o });
   // a machine gun on a balcony: the one within reach, the one you are on, its heat and whether it has seized
   let gunBy: Mount | null = null, mount: Mount | null = null, mgHeat = 0, mgJam = false, mgNext = 0;
   const leaveGun = () => {
@@ -425,6 +433,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     hits: stats.hits, heads: stats.heads, shown: stats.shown, left: targets.up(), shots: stats.shots,
     infinite: isInfinite(setup),
     battle: inBattle(), hp: Math.ceil(hp), hurt: hurtN, hurtDir, foes: battle.left(), kills: battle.kills(), crouch, mates: inWar() ? battle.mates() : -1, spec: dead, commander: inWar() && !fell,
+    group, groups: inWar() ? battle.groups?.() ?? [] : [],
   });
   const optic = () => opticById(setup.optic);
 
@@ -783,7 +792,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     hud();
   }
   const foeHooks = {
-    shot: (d: number, ally?: boolean) => { if (now - lastFoeSnd > 0.032) { lastFoeSnd = now; audio.foe(ally ? d * 1.3 : d); } },
+    shot: (d: number, ally?: boolean) => { if (now - lastFoeSnd > 0.022) { lastFoeSnd = now; audio.foe(ally ? d * 1.3 : d); } },
     hurt: hurtPlayer,
     whiz: () => audio.whiz(),
     boom: (at: THREE.Vector3) => {
@@ -1132,8 +1141,9 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (e.code === "KeyM") toggleMute();
     if (inWar() && !e.repeat) {
       if (e.code === "KeyF") join();
-      const c = ORDERS[e.code];
-      if (c) command(c);
+      if (GROUPS[e.code]) selectGroup(GROUPS[e.code]);
+      if (STAGES[e.code]) order(STAGES[e.code]);
+      if (e.code === "Digit5") order("auto");
     }
     if (inBattle()) {
       // Ctrl is the crouch: keep the browser from taking Ctrl+D (bookmark), Ctrl+A and the like while it is held
@@ -1519,6 +1529,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     grenade: throwNade,
     toggleGun,
     command,
+    order,
+    selectGroup,
     /** on a phone: the crouch button toggles */
     toggleCrouch() { if (inBattle() && phase === "live") { crouchTog = !crouchTog; syncCrouch(); hud(); } },
     /** back to the rifle on display */
