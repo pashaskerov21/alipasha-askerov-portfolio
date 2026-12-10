@@ -104,7 +104,7 @@ const SKY = 150;
 
 export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: Events, touch = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.25 : 1.75));
   renderer.autoClear = false;
 
   const world = buildWorld(touch);

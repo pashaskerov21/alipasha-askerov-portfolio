@@ -59,7 +59,7 @@ const BLAST_R = 7, BLAST = 150, NADE_EVERY = 1.1, NADE_NEAR = 9, NADE_FAR = 32;
 const BESIEGED = 8;
 const RUSH_PACE = 1.4; // running in at a door
 /** support comes up behind a side's house from this moment, this often (s): the side with more standing gets MORE of them, the other (or both, level) FEWER; WAVES of them in all */
-const SUPPORT_AT = 40, SUPPORT_EVERY = 12, MORE = 50, FEWER = 25, WAVES = 5, CROWD = SIDE + 300;
+const SUPPORT_AT = 40, SUPPORT_EVERY = 8, MORE = 50, FEWER = 25, WAVES = 5, CROWD = SIDE + 300;
 /** the final hunt: with a side this thin, or nobody falling this long (s), everyone drops its post and goes for them */
 const HUNT_LULL = 40, HUNT_PACE = 1.3, HUNT_CLOSE = 6;
 const HIT = 6; // scales every soldier's chance to hit, both sides alike: higher makes a shorter battle
@@ -187,7 +187,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
   const pending: Shot[] = [];
   /** where each of yours and theirs is headed, and when it sets off */
   type Spot = { x: number; z: number; box: object; until: number; there: boolean; /** when it got there */ at?: number; /** behind it: when it next ducks or looks up, and whether it is ducked */ peekAt?: number; hid?: boolean };
-type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house */ grp?: number; /** its squad and its place in it */ sq?: Squad; j?: number; /** a place it keeps in the house: what it is and where (x, l, floor), to return to */ home?: { kind: "post" | "spare" | "filler"; x: number; l: number; up: boolean; seat?: number; top?: boolean }; /** when it next checks it is where it should be */ chk?: number; /** walking out of the building to strike back */ sortie?: boolean; /** pushing for their headquarters: it fires on the run, with no standing off */ drive?: boolean; /** its place in GARRISON */ seat?: number; /** waiting indoors to replace a balcony */ spare?: boolean; /** on the way up to that place: the points left (x, height, z) */ climb?: [number, number, number][]; /** an attacker of the front rank */ front?: boolean; /** falling back: it walks its way and does not stop to skirmish */ retreat?: boolean; mg?: boolean; cover?: Spot | null; coverIn?: number; lastCover?: object; /** getting itself unstuck */ dodge?: { x: number; z: number; t: number }; mark?: { x: number; z: number; walked: number }; post: boolean; go: number; way: [number, number][]; rear?: boolean; reserve?: boolean; /** on its way to the rear walls */ station?: boolean; /** pushed back with its side: holding a line behind the front */ guarding?: boolean; /** its target is behind a wall */ blind?: boolean; /** how long it has been walking into something */ stuck?: number; /** its own lane across the field, when it goes for their house */ lane?: number; /** until then, it finds its way round walls by the field paths */ flowUntil?: number; /** when an upper-floor guard next looks for a better place to shoot from */ relocIn?: number; snipe?: boolean; nest?: number; bound?: boolean; pauseUntil?: number; viewIn?: number; loneUntil?: number; /** temperament, 0 careful to 1 bold; the health it last had, and when it was last hit */ nerve?: number; hpSeen?: number; hurtAt?: number; /** which turn it keeps with its partner, the partner, when to look for another, and an order to go round the flank (side, from, until) */ beat?: number; buddy?: Enemy; buddyAt?: number; flank?: { s: number; from: number; until: number }; /** walking to the door to go in and take a gun */ entry?: boolean; /** fire coming at it (rises with each round aimed its way, fades in a couple of seconds), and when */ under?: number; underAt?: number; hopT?: number; hopCd?: number; /** held back by an order of the field: it stands where it was sent */ keep?: boolean; /** a rear-wall man out to meet an attack on the house: where its wall is, to go back to */ rest?: [number, number]; back?: boolean; /** where a guard that has moved to a lookout is, or is going */ dest?: [number, number]; /** a house defender that keeps on the move round the front and sides of its house */ patrol?: boolean };
+type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house */ grp?: number; /** its squad and its place in it */ sq?: Squad; j?: number; /** a place it keeps in the house: what it is and where (x, l, floor), to return to */ home?: { kind: "post" | "spare" | "filler"; x: number; l: number; up: boolean; seat?: number; top?: boolean }; /** when it next checks it is where it should be */ chk?: number; /** walking out of the building to strike back */ sortie?: boolean; /** pushing for their headquarters: it fires on the run, with no standing off */ drive?: boolean; /** its place in GARRISON */ seat?: number; /** waiting indoors to replace a balcony */ spare?: boolean; /** on the way up to that place: the points left (x, height, z) */ climb?: [number, number, number][]; /** an attacker of the front rank */ front?: boolean; /** falling back: it walks its way and does not stop to skirmish */ retreat?: boolean; mg?: boolean; cover?: Spot | null; coverIn?: number; lastCover?: object; /** getting itself unstuck */ dodge?: { x: number; z: number; t: number }; mark?: { x: number; z: number; walked: number }; post: boolean; go: number; way: [number, number][]; rear?: boolean; reserve?: boolean; /** on its way to the rear walls */ station?: boolean; /** pushed back with its side: holding a line behind the front */ guarding?: boolean; /** its target is behind a wall */ blind?: boolean; /** how long it has been walking into something */ stuck?: number; /** its own lane across the field, when it goes for their house */ lane?: number; /** until then, it finds its way round walls by the field paths */ flowUntil?: number; /** when an upper-floor guard next looks for a better place to shoot from */ relocIn?: number; snipe?: boolean; nest?: number; bound?: boolean; lag?: number; pauseUntil?: number; viewIn?: number; loneUntil?: number; /** temperament, 0 careful to 1 bold; the health it last had, and when it was last hit */ nerve?: number; hpSeen?: number; hurtAt?: number; /** which turn it keeps with its partner, the partner, when to look for another, and an order to go round the flank (side, from, until) */ beat?: number; buddy?: Enemy; buddyAt?: number; flank?: { s: number; from: number; until: number }; /** walking to the door to go in and take a gun */ entry?: boolean; /** fire coming at it (rises with each round aimed its way, fades in a couple of seconds), and when */ under?: number; underAt?: number; hopT?: number; hopCd?: number; /** held back by an order of the field: it stands where it was sent */ keep?: boolean; /** a rear-wall man out to meet an attack on the house: where its wall is, to go back to */ rest?: [number, number]; back?: boolean; /** where a guard that has moved to a lookout is, or is going */ dest?: [number, number]; /** a house defender that keeps on the move round the front and sides of its house */ patrol?: boolean };
   type Squad = { team: number; group: number; stage: number; slot: number; pat: number; members: Enemy[]; /** seconds it has been in a stand-off, and when it may next send some round the flank */ fightT?: number; flankCd?: number };
   const flows = [createFlow(), createFlow()]; // each side's way to the other
   let siegeIn = 0, supportIn = SUPPORT_AT, wave = 0;
@@ -1472,7 +1472,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     e.aimG.rotation.x = -e.kick * 0.1 + 0.9 * Math.min(1, e.reload * 6);
     e.aimG.position.z = 0.12 - e.kick * 0.05;
     // (posing is the heaviest work: far soldiers are posed every second or fourth frame)
-    const every = e.dist < NEAR_POSE ? 1 : e.dist < FAR_POSE ? 2 : 4;
+    const every = e.dist < NEAR_POSE ? 1 : e.dist < FAR_POSE ? (touch ? 3 : 2) : touch ? 6 : 4;
     if ((frame + e.root.id) % every === 0) e.root.updateMatrixWorld(true);
 
     // (the guards on both floors do not stand idle: with nothing in view they go to a lookout, and turn on whoever comes in)
@@ -1625,7 +1625,21 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       grid.clear();
       for (const e of list) if (e.alive) { const k = cellOf(e.x, e.z); const c = grid.get(k); if (c) c.push(e); else grid.set(k, [e]); }
       if ((flowIn -= dt) <= 0) { flowIn = 1.5; chart(eye, playerAlive); }
-      for (const e of list) if (e.alive) step(e, dt, now, eye, hooks, playerAlive);
+      for (const e of list) {
+        if (!e.alive) continue;
+        // (on a phone the far field is thought through less often, with the time it missed: the men at the posts and near you keep every frame)
+        if (touch && e.dist > 60) {
+          const p = plans.get(e);
+          if (p && !p.post && !p.climb && !p.entry) {
+            p.lag = (p.lag ?? 0) + dt;
+            if ((frame + e.root.id) % (e.dist > 120 ? 3 : 2)) continue;
+            const d = p.lag; p.lag = 0;
+            step(e, d, now, eye, hooks, playerAlive);
+            continue;
+          }
+        }
+        step(e, dt, now, eye, hooks, playerAlive);
+      }
       if (!finale) holding(dt, eye, playerAlive);
       lastStand();
       if (finale) flushOut();
