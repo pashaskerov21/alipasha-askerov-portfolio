@@ -21,7 +21,7 @@
   color: var(--dim);
 }
 .top { display: flex; justify-content: space-between; pointer-events: none; }
-.hint { display: grid; text-align: right; }
+.hint { display: grid; text-align: right; margin-left: auto; }
 .hb { grid-area: 1 / 1; }
 .hb { opacity: var(--b); }
 

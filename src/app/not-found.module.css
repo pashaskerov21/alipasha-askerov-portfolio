@@ -1,0 +1,53 @@
+.page {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 26px 28px;
+  overflow: hidden;
+  /* the hero's graph paper, quiet */
+  background-image:
+    linear-gradient(to right, rgb(232 230 225 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(232 230 225 / 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  background-color: var(--bg);
+}
+.top, .bot, .alt, .go {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.top, .bot { display: flex; justify-content: space-between; color: var(--dim); }
+.top span:first-child { color: var(--signal); }
+
+.mid { display: grid; gap: 22px; justify-items: start; max-width: 720px; }
+.code {
+  display: flex;
+  align-items: center;
+  gap: 0.04em;
+  font-family: var(--font-display), sans-serif;
+  font-size: clamp(96px, 20vw, 240px);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+}
+/* the zero is a heartbeat on a flat line */
+.zero { display: inline-grid; place-items: center; width: 0.78em; height: 0.8em; }
+.zero svg { width: 100%; overflow: visible; }
+.zero path { fill: none; stroke: var(--signal); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.title { font-family: var(--font-display), sans-serif; font-size: clamp(28px, 3.4vw, 48px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+.text { max-width: 46ch; color: var(--dim); font-size: 16px; line-height: 1.5; }
+
+.links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+.go, .alt { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px; border: 1px solid var(--line); color: var(--fg); transition: border-color 0.25s, color 0.25s, background 0.25s; }
+.go { background: var(--signal); border-color: var(--signal); color: var(--bg); }
+.go i { font-style: normal; }
+.go:hover, .go:focus-visible { background: var(--fg); border-color: var(--fg); outline: 0; }
+.alt:hover, .alt:focus-visible { border-color: var(--signal); color: var(--signal); outline: 0; }
+
+@media (max-width: 640px) {
+  .page { padding: 18px 16px; }
+  .top, .bot { font-size: 10px; }
+}

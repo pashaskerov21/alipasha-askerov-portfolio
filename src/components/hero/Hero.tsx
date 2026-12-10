@@ -113,7 +113,6 @@ export default function Hero({ data, play }: HeroProps) {
         <h1 className={i.sr}>{data.first} {data.last} — {data.role}</h1>
 
         <div className={s.top} data-in data-top>
-          <span>00 — Index</span>
           <span className={s.hint}>
             <span className={s.hb}>Archive · drag to turn</span>
           </span>
@@ -133,7 +132,6 @@ export default function Hero({ data, play }: HeroProps) {
 
         {/* archive stage */}
         <div className={s.layerB} data-archive-text>
-          <p className={s.kicker}>01 — Archive</p>
           {/* no numbers here: the copy stays true as projects are added */}
           <p className={s.big}>From brief to launch.</p>
           <p className={s.mix}>

@@ -19,8 +19,17 @@ export default function SmoothScroll() {
     scrollTo(0, 0);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    // slow and heavy: a wheel click travels ~35px and the page glides to a stop over ~2s
-    const lenis = new Lenis({ lerp: 0.04, wheelMultiplier: 0.35, smoothWheel: true });
+    // slow and heavy: a wheel click travels ~35px and the page glides to a stop over ~2s; touch follows the same feel
+    const lenis = new Lenis({
+      lerp: 0.04,
+      wheelMultiplier: 0.35,
+      smoothWheel: true,
+      // touch: the same heavy glide as the wheel (the finger moves the page 0.6 : 1, and it coasts to a stop)
+      syncTouch: true,
+      syncTouchLerp: 0.05,
+      touchMultiplier: 0.6,
+      touchInertiaExponent: 2,
+    });
     const onTick = (t: number) => lenis.raf(t * 1000);
     lenis.on("scroll", ScrollTrigger.update);
     gsap.ticker.add(onTick);
