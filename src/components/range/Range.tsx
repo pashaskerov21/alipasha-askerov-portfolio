@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createRange, type Game as GameId, type Hit, type Hud, type Phase, type RangeEngine, type Result } from "./engine";
 import { AIMS, ALIVES, COUNTS, PLAYER_HP, WAR_HP, aimById, type Aim } from "./battle";
 import Deploy from "./Deploy";
-import { ARMY, GARRISON, SPARES, SIDE, SQUAD, REAR } from "./formations";
+import { ARMY, GARRISON, SPARES, SIDE, SNIPERS, SQUAD, REAR } from "./formations";
 import { MODES, ROUNDS, WEAPONS, modeById, weaponById, type AmmoId, type ModeId, type OpticId, type RoundSecs, type Weapon, type WeaponId } from "./weapons";
 import BattleReport from "./BattleReport";
 import type { News } from "./battle";
@@ -516,7 +516,7 @@ function Game({ touch }: { touch: boolean }) {
             <h1 className={s.title}>{battle ? (bMode === "war" ? <>{SIDE} vs {SIDE}.</> : <>1 vs {bCount}.</>) : <>Steel at 8 to {md.reach} m.</>}</h1>
             <p className={s.lede}>
               {battle && bMode === "war"
-                ? `Two headquarters, ${SIDE} a side: ${ARMY / SQUAD} squads of ${SQUAD} in your army, ${REAR} on the rear walls (eighty more come up from the sides when they go out), ${GARRISON.length} in the house with ${SPARES.length} spare for the guns. The army fights in the middle; support waits beside the house and goes in together when it is all up. Clear their headquarters and hold it, or drop them all.`
+                ? `Two headquarters, ${SIDE} a side: ${ARMY / SQUAD} squads of ${SQUAD} in your army, ${REAR} on the rear walls (eighty more come up from the sides when they go out), ${GARRISON.length} in the house with ${SPARES.length} spare for the guns, and ${SNIPERS} snipers at the third-floor windows. The army fights in the middle; support waits beside the house and goes in together when it is all up. Clear their headquarters and hold it, or drop them all.`
                 : battle
                 ? `The foes run out of the far end and shoot back, and they do not stop. You have ${PLAYER_HP} health, each of them 10, your round drops a foe, theirs takes 5 from you. Strafe, and crouch (Ctrl) behind the low walls; every hit you land gives some health back.`
                 : "A particle firing range. Pop-up steel rises near and far; the head plate scores double. Hit in a row to raise the multiplier."}

@@ -37,7 +37,9 @@ export const FILLERS: { x: number; l: number }[] = [];
 export const SQUAD = 20, SQUADS = 10;
 export const ARMY = SQUAD * SQUADS;
 /** each side, all told, at the start */
-export const SIDE = ARMY + REAR + GARRISON.length + FILLERS.length + SPARES.length;
+/** the snipers at the third-floor windows of a house */
+export const SNIPERS = 12;
+export const SIDE = ARMY + REAR + GARRISON.length + FILLERS.length + SPARES.length + SNIPERS;
 
 /** a squad stands in one plain box: five across, four deep */
 export function patternAt(_pat: number, j: number): [number, number] {

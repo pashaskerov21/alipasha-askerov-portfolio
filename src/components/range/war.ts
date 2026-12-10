@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createKit, WAR_HP, type BattleSetup, type Burst, type Enemy, type Fight, type Hooks, type News, type Report, type Mount } from "./battle";
-import { COVER, HALF_X, HQ_FLOOR, HQ_U, MID_Z, REAR_U, REAR_X, createCover, floorAt, inHQ, layField, pushOut, rayBoxes, sideZ, BACK_U } from "./cover";
+import { COVER, type Box, HALF_X, HQ_FLOOR, HQ_TOP, HQ_U, MID_Z, REAR_U, REAR_X, createCover, floorAt, inHQ, layField, pushOut, rayBoxes, sideZ, BACK_U, SNIPE_L, SNIPE_X } from "./cover";
 import { createSiege, type SiegeOrder } from "./siege";
 import { createGrenades, type Grenade } from "./grenades";
 import { createFlow, layNav } from "./nav";
 import { AIR, createTracers, FLESH, SOLID } from "./fx";
-import { COVER_DEF, FILLERS, GARRISON, REAR, SPARES, SIDE, SQUAD, SQUADS, onBalcony, patternAt, rollEnemyLayout, slotAt } from "./formations";
+import { COVER_DEF, FILLERS, GARRISON, REAR, SPARES, SIDE, SNIPERS, SQUAD, SQUADS, onBalcony, patternAt, rollEnemyLayout, slotAt } from "./formations";
 
 /**
  * Headquarters battle: a side has a garrison in its headquarters (fourteen machine guns on the balconies, guards on both
@@ -20,7 +20,7 @@ const TRACER_SPEED = 520;
 const COLORS = [0x8fd0ff, 0xff3a2a]; // your side's rounds, and theirs
 /** a machine gun: long bursts that hardly let up. A headquarters' own defenders, guns and all, hold their fire until the
  * enemy is up to the front before it (this far, m) */
-const HQ_REACH = 48, MG_REACH = 80, MG_MAG = 100, MG_AIM = 0.7, MG_DAMAGE = 2.6, MG_SOAK = 0.7, MG_HP = 160;
+const HQ_REACH = 48, MG_REACH = 80, SNIPE_REACH = 135, SNIPE_POWER = 50, SNIPE_ACC = 0.93, MG_MAG = 100, MG_AIM = 0.7, MG_DAMAGE = 2.6, MG_SOAK = 0.7, MG_HP = 160;
 /** the headquarters is a fortress: what is left of the chance to hit one at its post there, how much faster they fire
  * with them at the walls, and how often its defenders lob grenades down (s) */
 const FORTIFIED = 0.55, ALARM = 1.4, DEF_NADE_EVERY = 0.55;
@@ -46,7 +46,7 @@ const HOLD = 10;
 const MIDDLE = 14;
 const DEFENDERS = 50; // a side's defenders, who come up when the reserve goes in
 const NEAR = 38; // an attacker this close to its target (m) fights it where it is; farther, it keeps advancing
-const TIME_LIMIT = 420; // a battle still going after this (s) goes to the side with more left
+const TIME_LIMIT = 900; // a battle still going after this (s) goes to the side with more left
 /** how often a soldier's pieces are re-posed, by how far it is from you: every frame near, every few far off */
 const NEAR_POSE = 35, FAR_POSE = 80;
 const FLASHED = 90; // and muzzle flashes this close
@@ -61,7 +61,7 @@ const RUSH_PACE = 1.4; // running in at a door
 /** support comes up behind a side's house from this moment, this often (s): the side with more standing gets MORE of them, the other (or both, level) FEWER; WAVES of them in all */
 const SUPPORT_AT = 40, SUPPORT_EVERY = 12, MORE = 50, FEWER = 25, WAVES = 5, CROWD = SIDE + 300;
 /** the final hunt: with a side this thin, or nobody falling this long (s), everyone drops its post and goes for them */
-const HUNT_LEFT = 40, HUNT_LULL = 40, HUNT_PACE = 1.3, HUNT_CLOSE = 6;
+const HUNT_LULL = 40, HUNT_PACE = 1.3, HUNT_CLOSE = 6;
 const HIT = 6; // scales every soldier's chance to hit, both sides alike: higher makes a shorter battle
 const RUNNING = 0.3; // and of one running at them (drive, or round the ring), unless it is close
 const COVERED = 0.5; // what is left of the chance to hit a soldier standing just behind a low wall
@@ -158,7 +158,10 @@ function createCrowd(scene: THREE.Scene, kit: ReturnType<typeof createKit>) {
   };
 }
 
+type Gun = { auto: boolean; power: number; rpm: number };
+
 export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burstSeg: number): Fight {
+  let gun: Gun = { auto: true, power: 1, rpm: 600 }; // what every soldier carries: the weapon you chose
   const kit = createKit(scene);
   const crowd = createCrowd(scene, kit);
   const walls = createCover(scene, kit.fillMat, kit.edgeMat, kit.redMat);
@@ -184,7 +187,7 @@ export function createWar(scene: THREE.Scene, touch: boolean, burst: Burst, burs
   const pending: Shot[] = [];
   /** where each of yours and theirs is headed, and when it sets off */
   type Spot = { x: number; z: number; box: object; until: number; there: boolean; /** when it got there */ at?: number; /** behind it: when it next ducks or looks up, and whether it is ducked */ peekAt?: number; hid?: boolean };
-type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house */ grp?: number; /** its squad and its place in it */ sq?: Squad; j?: number; /** a place it keeps in the house: what it is and where (x, l, floor), to return to */ home?: { kind: "post" | "spare" | "filler"; x: number; l: number; up: boolean; seat?: number }; /** when it next checks it is where it should be */ chk?: number; /** walking out of the building to strike back */ sortie?: boolean; /** pushing for their headquarters: it fires on the run, with no standing off */ drive?: boolean; /** its place in GARRISON */ seat?: number; /** waiting indoors to replace a balcony */ spare?: boolean; /** on the way up to that place: the points left (x, height, z) */ climb?: [number, number, number][]; /** an attacker of the front rank */ front?: boolean; /** falling back: it walks its way and does not stop to skirmish */ retreat?: boolean; mg?: boolean; cover?: Spot | null; coverIn?: number; lastCover?: object; /** getting itself unstuck */ dodge?: { x: number; z: number; t: number }; mark?: { x: number; z: number; walked: number }; post: boolean; go: number; way: [number, number][]; rear?: boolean; reserve?: boolean; /** on its way to the rear walls */ station?: boolean; /** pushed back with its side: holding a line behind the front */ guarding?: boolean; /** its target is behind a wall */ blind?: boolean; /** how long it has been walking into something */ stuck?: number; /** its own lane across the field, when it goes for their house */ lane?: number; /** until then, it finds its way round walls by the field paths */ flowUntil?: number; /** when an upper-floor guard next looks for a better place to shoot from */ relocIn?: number; viewIn?: number; loneUntil?: number; /** temperament, 0 careful to 1 bold; the health it last had, and when it was last hit */ nerve?: number; hpSeen?: number; hurtAt?: number; /** which turn it keeps with its partner, the partner, when to look for another, and an order to go round the flank (side, from, until) */ beat?: number; buddy?: Enemy; buddyAt?: number; flank?: { s: number; from: number; until: number }; /** fire coming at it (rises with each round aimed its way, fades in a couple of seconds), and when */ under?: number; underAt?: number; hopT?: number; hopCd?: number; /** held back by an order of the field: it stands where it was sent */ keep?: boolean; /** a rear-wall man out to meet an attack on the house: where its wall is, to go back to */ rest?: [number, number]; back?: boolean; /** where a guard that has moved to a lookout is, or is going */ dest?: [number, number]; /** a house defender that keeps on the move round the front and sides of its house */ patrol?: boolean };
+type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house */ grp?: number; /** its squad and its place in it */ sq?: Squad; j?: number; /** a place it keeps in the house: what it is and where (x, l, floor), to return to */ home?: { kind: "post" | "spare" | "filler"; x: number; l: number; up: boolean; seat?: number; top?: boolean }; /** when it next checks it is where it should be */ chk?: number; /** walking out of the building to strike back */ sortie?: boolean; /** pushing for their headquarters: it fires on the run, with no standing off */ drive?: boolean; /** its place in GARRISON */ seat?: number; /** waiting indoors to replace a balcony */ spare?: boolean; /** on the way up to that place: the points left (x, height, z) */ climb?: [number, number, number][]; /** an attacker of the front rank */ front?: boolean; /** falling back: it walks its way and does not stop to skirmish */ retreat?: boolean; mg?: boolean; cover?: Spot | null; coverIn?: number; lastCover?: object; /** getting itself unstuck */ dodge?: { x: number; z: number; t: number }; mark?: { x: number; z: number; walked: number }; post: boolean; go: number; way: [number, number][]; rear?: boolean; reserve?: boolean; /** on its way to the rear walls */ station?: boolean; /** pushed back with its side: holding a line behind the front */ guarding?: boolean; /** its target is behind a wall */ blind?: boolean; /** how long it has been walking into something */ stuck?: number; /** its own lane across the field, when it goes for their house */ lane?: number; /** until then, it finds its way round walls by the field paths */ flowUntil?: number; /** when an upper-floor guard next looks for a better place to shoot from */ relocIn?: number; snipe?: boolean; nest?: number; bound?: boolean; pauseUntil?: number; viewIn?: number; loneUntil?: number; /** temperament, 0 careful to 1 bold; the health it last had, and when it was last hit */ nerve?: number; hpSeen?: number; hurtAt?: number; /** which turn it keeps with its partner, the partner, when to look for another, and an order to go round the flank (side, from, until) */ beat?: number; buddy?: Enemy; buddyAt?: number; flank?: { s: number; from: number; until: number }; /** walking to the door to go in and take a gun */ entry?: boolean; /** fire coming at it (rises with each round aimed its way, fades in a couple of seconds), and when */ under?: number; underAt?: number; hopT?: number; hopCd?: number; /** held back by an order of the field: it stands where it was sent */ keep?: boolean; /** a rear-wall man out to meet an attack on the house: where its wall is, to go back to */ rest?: [number, number]; back?: boolean; /** where a guard that has moved to a lookout is, or is going */ dest?: [number, number]; /** a house defender that keeps on the move round the front and sides of its house */ patrol?: boolean };
   type Squad = { team: number; group: number; stage: number; slot: number; pat: number; members: Enemy[]; /** seconds it has been in a stand-off, and when it may next send some round the flank */ fightT?: number; flankCd?: number };
   const flows = [createFlow(), createFlow()]; // each side's way to the other
   let siegeIn = 0, supportIn = SUPPORT_AT, wave = 0;
@@ -266,7 +269,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
   /** the rear line is out to meet an attack on its house, and since when the house has been clear */
   const counter = [false, false], calm = [0, 0], rearNew = [false, false];
   /** where each side's field soldiers are, in cells of twenty metres: how many, and the sum of their places (redone once a second) */
-  const dens = [new Map<number, [number, number, number]>(), new Map<number, [number, number, number]>()], fieldNow = [0, 0];
+  const dens = [new Map<number, [number, number, number]>(), new Map<number, [number, number, number]>()], fieldNow = [0, 0], squadLeft = [0, 0];
   const cellD = (x: number, z: number) => Math.floor(x / 20) * 1000 + Math.floor(z / 20);
   /** how many of its own side are within thirty metres of (x, z), and the middle of the biggest bunch within sixty, if there is one that is any size */
   function groupAround(team: number, x: number, z: number): { n: number; at: [number, number] | null } {
@@ -319,6 +322,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
   const stepBack = (e: Enemy, g: Mount, by: number) => { e.x -= Math.round(Math.sin(g.rest)) * by; e.z -= Math.round(Math.cos(g.rest)) * by; };
   /** the gun you are on */
   let yours: Mount | null = null;
+  let youNest = -1; // the window you stand at when you take a sniper's place
   function man(m: Mount | null) {
     // whoever had it takes up a rifle and steps back behind you, and takes it up again when you go
     for (const now of [yours, m]) {
@@ -457,6 +461,8 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       const e = spawnOne(team, p.x * mirror, sideZ(team, HQ_U + p.l), p.up ? HQ_FLOOR : 0, { ...stay(), mg: p.mg, seat: i, home: { kind: "post", x: p.x, l: p.l, up: !!p.up, seat: i } });
       if (e && p.mg) e.hp = MG_HP;
     }
+    // the snipers: one at each window of the third floor, who hold it to the end
+    for (let i = 0; i < SNIPERS; i++) spawnOne(team, SNIPE_X[i] * mirror, sideZ(team, HQ_U + SNIPE_L), HQ_TOP, { post: true, go: 0, way: [], grp: 4, snipe: true, nest: i, home: { kind: "post", x: SNIPE_X[i], l: SNIPE_L, up: true, top: true } });
     for (const p of SPARES) spawnOne(team, p.x * mirror, sideZ(team, HQ_U + p.l), 0, { ...stay(), spare: true, home: { kind: "spare", x: p.x, l: p.l, up: false } });
     for (const p of FILLERS) spawnOne(team, p.x * mirror, sideZ(team, HQ_U + p.l), 0, { ...stay(), reserve: true, home: { kind: "filler", x: p.x, l: p.l, up: false } });
     for (const cx of REAR_X) for (let i = 0; i < 10; i++) spawnOne(team, cx - 9 + i * 2, sideZ(team, REAR_U + 1.4), 0, { ...stay(), grp: 1, rear: true, rest: [cx - 9 + i * 2, sideZ(team, REAR_U + 1.4)] });
@@ -500,38 +506,43 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
 
   /** down to this few, a side cannot hold anything: they come out, and are simply hunted down */
   const LAST_FEW = 12;
+  let allOut = false; // the final hunt came with the field empty on both sides
+  /** a machine gun or a sniper's window */
+  const postManned = (p: Plan) => !!p.snipe || !!p.mg || (p.seat !== undefined && !!GARRISON[p.seat]?.mg);
   function flushOut() {
     for (const e of list) {
       const p = e.alive && alive[e.team] <= LAST_FEW ? plans.get(e) : null;
-      if (!p || !p.post) continue;
+      if (!p || !p.post || (!allOut && postManned(p))) continue;
       if (e.y) { e.y = 0; e.x = Math.max(-5, Math.min(5, e.x * 0.35)); e.z = sideZ(e.team, HQ_U + 2.5); }
       p.post = false; p.station = false; p.go = 0; p.way = []; p.climb = undefined;
+      if (p.mg) { p.mg = false; p.seat = undefined; }
     }
   }
 
   /** the final hunt: the field has emptied, gone quiet or grown thin, so everyone leaves its post and closes in */
   function lastStand() {
-    if (finale) return;
-    const thin = Math.min(alive[0], alive[1]) < HUNT_LEFT;
+    if (finale && allOut) return;
+    // nobody left out in the field on either side, with both houses still standing: the houses come out and fight it out in the middle
+    const gone = [squadLeft[0] < 6, squadLeft[1] < 6];
+    // (or nothing has fallen for half a minute and only stragglers are out: the same, or the houses would sit shut until the clock runs out)
+    const quiet = clock > 60 && clock - lastDeath > 30 && squadLeft[0] < 20 && squadLeft[1] < 20;
+    const emptied = clock > 20 && ((gone[0] && gone[1]) || quiet);
     const lull = clock > 240 || (clock > 120 && clock - lastDeath > HUNT_LULL);
-    if (!thin && !lull) return;
-    finale = true; flowIn = 0;
-    say("Final hunt: everyone goes for them");
-    // the weaker side holds its fortress to the last; the stronger one comes out after them
-    const keeps = alive[0] === alive[1] ? -1 : alive[0] < alive[1] ? 0 : 1;
-    // fifty or more fewer than the other: that side does not go out at all, it stays by its house and defends it
-    const weak = Math.abs(alive[0] - alive[1]) >= 50 ? (alive[0] < alive[1] ? 0 : 1) : -1;
-    if (keeps >= 0) holds[keeps] = true;
-    if (weak >= 0) holds[weak] = true;
-    if (weak >= 0) {
-      turtle[weak] = true;
-      if (out[weak]) { out[weak] = false; houseOrder(weak, false); }
-      holdBack(weak, false);
-      say(weak === 0 ? "Outnumbered by fifty: your side holds its house" : "They are outnumbered by fifty and hold their house", toneFor(1 - weak));
-    }
+    if (finale ? !emptied : !emptied && !lull) return;
+    // (a hunt begun by the clock, with the guns and windows still manned, brings those out too the moment the field is empty)
+    const first = !finale;
+    finale = true; flowIn = 0; allOut = emptied;
+    say(first ? "Final hunt: everyone goes for them" : "The field is empty: the houses come out");
+    // (a side beaten in the field, while the other still has its army out, keeps its house shut and defends it)
+    const shut = emptied ? [false, false] : [gone[0] && !gone[1], gone[1] && !gone[0]];
+    // (the guns and the windows stay manned to the end, unless the field is empty on both sides)
+    holds[0] = shut[0] || !emptied; holds[1] = shut[1] || !emptied;
     for (const e of list) {
       const p = e.alive ? plans.get(e) : null;
-      if (!p || (e.team === keeps && p.seat !== undefined && p.post) || (turtle[e.team] && p.keep) || (e.team === weak && p.grp === 3)) continue;
+      if (!p || (shut[e.team] && p.post)) continue;
+      if (!emptied && postManned(p)) continue;
+      // (the machine gunners come out with rifles, the snipers with their sniper rifles)
+      if (p.mg || p.seat !== undefined) { p.mg = false; p.seat = undefined; }
       // one up on a balcony comes down inside, and out by the door with the rest
       if (e.y) { e.y = 0; e.x = Math.max(-5, Math.min(5, e.x * 0.35)); e.z = sideZ(e.team, HQ_U + 2.5); }
       p.post = false; p.station = false; p.go = 0; p.blind = false; p.way = []; p.cover = null; p.retreat = false; p.guarding = false; p.climb = undefined; p.hold = false; p.rush = false; p.sq = undefined;
@@ -561,13 +572,15 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
 
   // ───── the commander ─────
   /** the way between a house post and the front door, scripted (x, height, z): out from inside, or back in */
-  function housePath(team: number, x: number, l: number, up: boolean, entering: boolean): [number, number, number][] {
+  function housePath(team: number, x: number, l: number, up: boolean, entering: boolean, top = false): [number, number, number][] {
     const m = mirrorOf(team), at = (px: number, y: number, pl: number): [number, number, number] => [px * m, y, sideZ(team, HQ_U + pl)];
     const k = x < 0 ? -1 : 1;
     const door = OUT[0].map(([px, pl]) => at(px, 0, pl));
     // (the stairs and the long way round the upper floor, to a balcony or a room)
     const stairs = [at(k * 7.5, 0, 5), at(k * 11.5, 0, 9.5), at(k * 11.5, HQ_FLOOR, 18), at(k * 14.3, HQ_FLOOR, 18.8), at(k * 14.3, HQ_FLOOR, 7.5)];
-    const there = up ? [...stairs, ...(Math.abs(x) > 15 ? [at(k * 16.8, HQ_FLOOR, 7.5)] : l > 17 ? [] : [at(k * 9.5, HQ_FLOOR, 2), at(k * 9.5, HQ_FLOOR, -1)]), at(x, HQ_FLOOR, l)] : [at(x, 0, l)];
+    // (to the third floor: up the first flight, along the landing at the back, and up the second flight beside it)
+    const third = [at(k * 7.5, 0, 5), at(k * 11.5, 0, 9.5), at(k * 11.5, HQ_FLOOR, 18), at(k * 11.5, HQ_FLOOR, 19), at(k * 6, HQ_FLOOR, 19), at(k * 6, HQ_FLOOR, 18), at(k * 6, HQ_TOP, 10), at(x, HQ_TOP, l)];
+    const there = top ? third : up ? [...stairs, ...(Math.abs(x) > 15 ? [at(k * 16.8, HQ_FLOOR, 7.5)] : l > 17 ? [] : [at(k * 9.5, HQ_FLOOR, 2), at(k * 9.5, HQ_FLOOR, -1)]), at(x, HQ_FLOOR, l)] : [at(x, 0, l)];
     return entering ? [...door.reverse(), ...there] : [...there.slice(0, -1).reverse(), ...door];
   }
 
@@ -578,6 +591,8 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       if (!e.alive || e.team !== team || p.grp !== 2) continue;
       if (goOut) {
         if (p.climb && !p.post) continue;
+        // (those off to man a gun or a window stay on that errand)
+        if (p.entry || (p.seat !== undefined && GARRISON[p.seat]?.mg)) continue;
         const h = p.home;
         // (the balcony guns stay manned)
         if (h?.kind === "post" && GARRISON[h.seat!].mg) continue;
@@ -644,6 +659,8 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
   /** the house comes out to fight where the rest fell (the thirty at the rear walls stay by the house) */
   function sortie(team: number) {
     out[team] = true;
+    // (the guns and the windows are manned first, from those in the house; only then do the rest go out)
+    for (let i = 0; i < 28; i++) { takeGun(team); takeNest(team); }
     houseOrder(team, true);
     march(team, squads.filter((q) => q.team === team && q.group === 1 && q.stage === 1));
     say(team === 0 ? "Nobody left out in the field: your house comes out!" : "Their house is coming out!", toneFor(team));
@@ -702,7 +719,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
   /** once a second: one waiting indoors sets off for a balcony place that has nobody (a spare first, then the reserve) */
   function refill(team: number) {
     // three at a time: the guns do not stand idle long
-    for (let i = 0; i < 3; i++) takeGun(team);
+    for (let i = 0; i < 3; i++) { takeGun(team); takeNest(team); }
   }
   function takeGun(team: number) {
     if (finale && !holds[team]) return;
@@ -752,7 +769,57 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       plan.sq = undefined; plan.grp = 2; plan.post = true; plan.rear = false; plan.back = false; plan.patrol = false; plan.defender = false; plan.station = false;
       plan.hold = false; plan.drive = false; plan.cover = null; plan.way = []; plan.seat = seat; plan.mg = false;
       plan.home = { kind: "post", x: to.x, l: to.l, up: true, seat };
-      plan.climb = [[e.x, 0, e.z], ...housePath(team, to.x, to.l, true, true)];
+      // (round the rear walls through a gap, to the front of the door on foot; then in, up the stairs and to the gun)
+      const cu = team === 0 ? e.z - MID_Z : MID_Z - e.z, gx = (e.x < 0 ? -1 : 1) * 25, way: [number, number][] = [];
+      if (cu < 90.5) way.push([gx, sideZ(team, 90)], [gx, sideZ(team, 99)]);
+      way.push([5 * mir, sideZ(team, HQ_U - 11)]);
+      plan.entry = true; plan.post = false; plan.drive = true; plan.way = way; plan.climb = undefined;
+    }
+  }
+
+  /** a window of the third floor with no sniper at it is taken by one upstairs, failing that one on the ground floor, failing that one from the yard */
+  function takeNest(team: number) {
+    if (finale && !holds[team]) return;
+    const used = new Set<number>();
+    for (const [e, p] of plans) if (e.alive && e.team === team && p.nest !== undefined) used.add(p.nest);
+    if (team === 0 && youNest >= 0) used.add(youNest);
+    let nest = -1;
+    for (let i = 0; i < SNIPERS; i++) if (!used.has(i)) { nest = i; break; }
+    if (nest < 0) return;
+    const mir = mirrorOf(team), x = SNIPE_X[nest] * mir, doorZ = sideZ(team, HQ_U + 8);
+    let next: [Enemy, Plan] | null = null, upper: [Enemy, Plan] | null = null, yard: [Enemy, Plan] | null = null, yd = 45;
+    for (const [e, p] of plans) {
+      if (!e.alive || e.team !== team || p.climb || p.mg || p.snipe || p.entry) continue;
+      if (p.post && !p.station && p.grp === 2 && (e.y ?? 0) > 1) { if (!upper || Math.abs(e.x - x) < Math.abs(upper[0].x - x)) upper = [e, p]; }
+      else if (p.post && !p.station && !e.y && p.grp === 2) { if (worth(p) > worth(next?.[1])) next = [e, p]; }
+      else if (!e.y && p.grp !== 2 && (p.grp === 3 || p.rear || p.back || p.patrol || p.station)) {
+        const d = Math.hypot(e.x, e.z - doorZ);
+        if (d < yd && !inHQ(1 - team, e.x, e.z)) { yd = d; yard = [e, p]; }
+      }
+    }
+    const pick = upper ?? next ?? yard;
+    if (!pick) return;
+    const [e, plan] = pick;
+    plan.sq = undefined; plan.grp = 4; plan.snipe = true; plan.nest = nest; plan.seat = undefined; plan.mg = false;
+    plan.spare = false; plan.reserve = false; plan.rear = false; plan.back = false; plan.patrol = false; plan.defender = false; plan.station = false;
+    plan.hold = false; plan.drive = false; plan.cover = null; plan.way = [];
+    plan.home = { kind: "post", x: SNIPE_X[nest], l: SNIPE_L, up: true, top: true };
+    const k = x < 0 ? -1 : 1;
+    const at = (px: number, y: number, l: number): [number, number, number] => [px * mir, y, sideZ(team, HQ_U + l)];
+    if (pick === yard) {
+      // (round the rear walls through a gap to the front of the door; then in, up both flights and to the window)
+      plan.post = false;
+      const cu = team === 0 ? e.z - MID_Z : MID_Z - e.z, gx = (e.x < 0 ? -1 : 1) * 25, way: [number, number][] = [];
+      if (cu < 90.5) way.push([gx, sideZ(team, 90)], [gx, sideZ(team, 99)]);
+      way.push([5 * mir, sideZ(team, HQ_U - 11)]);
+      plan.entry = true; plan.drive = true; plan.way = way; plan.climb = undefined;
+    } else {
+      plan.post = true;
+      const kk = k * mir; // (own metres: the stairs on the side of the window)
+      const path: [number, number, number][] = (e.y ?? 0) > 1
+        ? [[e.x, e.y ?? HQ_FLOOR, e.z], at(kk * 6, HQ_FLOOR, 18), at(kk * 6, HQ_TOP, 10)]
+        : [[e.x, 0, e.z], at(kk * 7.5, 0, 5), at(kk * 11.5, 0, 9.5), at(kk * 11.5, HQ_FLOOR, 18), at(kk * 11.5, HQ_FLOOR, 19), at(kk * 6, HQ_FLOOR, 19), at(kk * 6, HQ_FLOOR, 18), at(kk * 6, HQ_TOP, 10)];
+      plan.climb = [...path, at(SNIPE_X[nest], HQ_TOP, SNIPE_L)];
     }
   }
 
@@ -800,7 +867,8 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
   /** walking the set way to a balcony: straight from point to point, up the stairs and through the doors */
   function climb(e: Enemy, plan: Plan, dt: number) {
     const [x, y, z] = plan.climb![0], dx = x - e.x, dy = y - (e.y ?? 0), dz = z - e.z, d = Math.hypot(dx, dy, dz);
-    const k = Math.min(1, (e.speed * 0.8 * dt) / (d || 1));
+    // (already on the point: on to the next, or a path that starts where it stands would never begin)
+    const k = d < 0.02 ? 1 : Math.min(1, (e.speed * 0.8 * dt) / d);
     e.x += dx * k; e.z += dz * k; e.y = (e.y ?? 0) + dy * k;
     if (k === 1) plan.climb!.shift();
     if (!plan.climb!.length) {
@@ -820,22 +888,24 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     watchHouse(1);
     // nobody left out on the field: the house comes out
     const field = [0, 0];
-    const open = [0, 0];
+    const open = [0, 0], afield = [0, 0];
     dens[0].clear(); dens[1].clear();
     for (const [e, p] of plans) if (e.alive) {
       if (p.sq) field[e.team]++;
+      if (!p.post) afield[e.team]++;
       if (!inField(e, p)) continue;
       open[e.team]++;
       const k = cellD(e.x, e.z), c = dens[e.team].get(k);
       if (c) { c[0]++; c[1] += e.x; c[2] += e.z; } else dens[e.team].set(k, [1, e.x, e.z]);
     }
     fieldNow[0] = open[0]; fieldNow[1] = open[1];
+    squadLeft[0] = afield[0]; squadLeft[1] = afield[1];
     // what each side sees: every soldier watches the ground about it, and what one sees all of its side know
     const watchers: [Enemy, number][][] = [[], []];
     for (const e of list) {
       if (!e.alive || (e.y ?? 0) < -0.3) continue;
       const p = plans.get(e);
-      watchers[e.team].push([e, p?.mg ? 85 : p?.post ? 60 : 55]);
+      watchers[e.team].push([e, p?.snipe ? 135 : p?.mg ? 85 : p?.post ? 60 : 55]);
     }
     for (const team of [0, 1]) {
       const sp = spotted[team];
@@ -918,7 +988,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
           }
         }
       }
-      if (!out[team] && !turtle[team] && !finale && clock > 20 && field[team] < 6) sortie(team);
+      if (!out[team] && !turtle[team] && !finale && clock > 20 && field[team] < 6 && squadLeft[1 - team] < 6) sortie(team); // (a side beaten in the field keeps its house shut while the other still has an army out)
     }
     if (clock >= supportIn) { supportIn = clock + SUPPORT_EVERY; reinforce(playerAlive); }
     // (those who have got in at the door go up the stairs after the guards, and come down again when nobody is left up there)
@@ -1030,16 +1100,17 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     const ty = e.tp ? 0 : e.tgt?.y ?? 0;
     const hidden = e.tp ? null : wallBetween(muzzle.x, muzzle.y, muzzle.z, tx, ty + 0.5, tz);
     const mg = !!plans.get(e)?.mg;
-    const chance = Math.min(0.6, (0.004 + 0.12 * Math.exp(-dist / 12)) * HIT) * (mg ? MG_AIM : 1);
+    const sp = plans.get(e), snipe = !!sp?.snipe;
+    const chance = snipe ? (sp!.post ? SNIPE_ACC : 0.7) : Math.min(0.6, (0.004 + 0.12 * Math.exp(-dist / 12)) * HIT) * (mg ? MG_AIM : 1);
     const aimed = e.tp || !e.tgt ? undefined : plans.get(e.tgt);
     const running = !!aimed && dist > 10 && !!(aimed.drive || aimed.squad || aimed.retreat) && aimed.way.length > 0;
     // (one at its post in its own headquarters is behind sills and sandbags; one waiting to attack keeps its head down)
     const fort = !!aimed?.post && !!e.tgt && inHQ(e.tgt.team, e.tgt.x, e.tgt.z);
     const low = !!aimed?.squad && aimed.squad.state === "rally" && !aimed.way.length;
-    const p = chance * (hidden !== null && hidden < 3 ? COVERED : 1) * (running ? RUNNING : fort ? FORTIFIED : low ? WAITING : 1);
+    const p = snipe ? chance : chance * (hidden !== null && hidden < 3 ? COVERED : 1) * (running ? RUNNING : fort ? FORTIFIED : low ? WAITING : 1);
     if (e.tp) { aimAt.copy(eye); aimAt.y -= 0.18; } else aimAt.set(tx, ty + (ty ? 1.55 : 1.15), tz);
     const hit = Math.random() < p;
-    const dmg = WAR_DAMAGE * (Math.random() < HEADS ? 2 : 1) * (mg ? MG_DAMAGE : 1);
+    const dmg = WAR_DAMAGE * (Math.random() < HEADS ? 2 : 1) * (mg ? MG_DAMAGE : snipe ? SNIPE_POWER : gun.power);
     let close = false;
     if (!hit) {
       const off = (0.4 + Math.random() * 2.2) * (Math.random() < 0.5 ? -1 : 1);
@@ -1192,6 +1263,12 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     if (plan.climb) { climb(e, plan, dt); moving = true; }
     // out of the door: from here it fights in the open
     if (plan.sortie && !plan.climb) { plan.sortie = false; plan.post = false; }
+    // (the final hunt: down behind a cover a few seconds, longer while the foe is near and in sight, then on to the next)
+    if (finale && plan.hold && plan.bound === false && clock >= (plan.pauseUntil ?? 0) && (clock >= (plan.pauseUntil ?? 0) + 9 || !(has && dist < 26 && !plan.blind))) plan.hold = false;
+    if (!plan.way.length && plan.entry && !plan.climb && plan.home) {
+      plan.entry = false; plan.post = true;
+      plan.climb = [[e.x, 0, e.z], ...housePath(e.team, plan.home.x, plan.home.l, true, true, !!plan.home.top)];
+    }
     if (!plan.way.length) {
       plan.retreat = false; plan.drive = false;
       // got to the rear walls: it holds them
@@ -1204,7 +1281,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       }
     }
     // a free way that a wall cuts straight across is dropped: the field's own paths lead it round for a few seconds, and it takes up a lane again
-    if (plan.way.length && !plan.hold && !plan.station && !plan.climb && !plan.post && !plan.dodge && (e.y ?? 0) < 0.5 && clock >= (plan.viewIn ?? 0)) {
+    if (plan.way.length && !plan.hold && !plan.station && !plan.climb && !plan.post && !plan.dodge && !plan.entry && (e.y ?? 0) < 0.5 && clock >= (plan.viewIn ?? 0)) {
       plan.viewIn = clock + 0.4 + Math.random() * 0.3;
       const [wx, wz] = plan.way[0];
       if (Math.hypot(wx - e.x, wz - e.z) > 3 && wallBetween(e.x, 0.8, e.z, wx, 0.8, wz) !== null) { plan.way = []; plan.flowUntil = clock + 3.5; }
@@ -1220,10 +1297,24 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     // going for them with nobody near to fight: no shared shortest way. Each keeps to a lane of its own in short legs, and in the final hunt each closes on its target on a line of its own, from the side it likes
     if (!plan.way.length && !plan.hold && !plan.post && !plan.climb && !plan.dodge && !indoors && !plan.station && clock >= (plan.flowUntil ?? 0)) {
       if (finale) {
-        if (has && dist > 18 && !plan.blind) {
-          const lat = (Math.random() - 0.5) * 22, step = Math.min(dist - 8, 22 + Math.random() * 12), ux = dx / dist, uz = dz / dist;
-          const px = Math.max(-ARENA_X + 3, Math.min(ARENA_X - 3, e.x + ux * step - uz * lat)), pz = e.z + uz * step + ux * lat;
-          if (roomAt(px, pz)) plan.way = [[px, pz]]; else plan.flowUntil = clock + 1.5;
+        // the final hunt: spread over the whole width, each in a lane of its own, from cover to cover toward their side; the fighting starts wherever they meet
+        if (plan.bound) { plan.bound = false; plan.hold = true; plan.pauseUntil = clock + 2 + Math.random() * 3.5; }
+        else {
+          plan.lane ??= (Math.random() - 0.5) * (ARENA_X * 2 - 16);
+          const dir = e.team === 0 ? -1 : 1, cu = e.team === 0 ? e.z - MID_Z : MID_Z - e.z;
+          let best: Box | null = null, bs = Infinity;
+          for (const b of COVER) {
+            if (b.slab || b.y || b.h > 2.5 || b.w < 2) continue;
+            const bu = e.team === 0 ? b.z - MID_Z : MID_Z - b.z;
+            if (bu > cu - 6 || bu < cu - 30 || Math.abs(b.x) > ARENA_X - 4) continue;
+            const sc = Math.abs(b.x - plan.lane) + Math.random() * 10;
+            if (sc < bs) { bs = sc; best = b; }
+          }
+          let px: number, pz: number;
+          if (best) { px = best.x + (Math.random() - 0.5) * Math.max(0, best.w - 1); pz = best.z - dir * (best.d / 2 + 0.9); }
+          else { px = plan.lane + (Math.random() - 0.5) * 6; pz = e.z + dir * 14; }
+          px = Math.max(-ARENA_X + 3, Math.min(ARENA_X - 3, px));
+          if (roomAt(px, pz)) { plan.way = [[px, pz]]; plan.bound = true; } else plan.flowUntil = clock + 1.5;
         }
       } else {
         const cu = e.team === 0 ? e.z - MID_Z : MID_Z - e.z;
@@ -1361,7 +1452,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       }
     }
     dx = tx - e.x; dz = tz - e.z; dist = Math.hypot(dx, dz) || 1;
-    const reach = plan.mg ? MG_REACH : plan.post && !plan.rear ? HQ_REACH : REACH;
+    const reach = plan.snipe ? SNIPE_REACH : plan.mg ? MG_REACH : plan.post && !plan.rear ? HQ_REACH : REACH;
     if (plan.mg && plan.seat !== undefined) { const g = mounted[e.team].get(plan.seat); if (g) g.gun.rotation.y = e.root.rotation.y; }
     e.dist = Math.hypot(e.x - eye.x, e.z - eye.z);
 
@@ -1369,7 +1460,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     const swing = moving ? Math.sin(stride) * 0.8 : Math.sin(e.t * 1.7) * 0.06;
     e.legL.rotation.x = swing; e.legR.rotation.x = -swing;
     // (ducked behind a wall, or down in the open under heavy fire; and the hop)
-    e.root.scale.y = plan.cover?.hid || (!plan.cover && has && dist < NEAR && !moving && pressure(plan) >= 2.2) ? 0.72 : 1;
+    e.root.scale.y = plan.cover?.hid || (finale && plan.hold && clock < (plan.pauseUntil ?? 0)) || (!plan.cover && has && dist < NEAR && !moving && pressure(plan) >= 2.2) ? 0.72 : 1;
     let hop = 0;
     if (plan.hopT) { plan.hopT -= dt; hop = plan.hopT > 0 ? Math.sin(Math.PI * (1 - plan.hopT / 0.55)) * 0.55 : 0; if (plan.hopT <= 0) plan.hopT = 0; }
     e.root.position.set(e.x, hop + (e.y ?? 0) + (moving ? Math.abs(Math.cos(stride)) * 0.06 : 0), e.z);
@@ -1402,7 +1493,7 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       plan.blind = false;
       // (from the headquarters they rain them down far oftener)
       const holding = plan.post && !plan.rear && (besieged[e.team] || !e.y), next = holding ? defNadeIn : nadeIn;
-      if (clock >= next[e.team] && dist > NADE_NEAR && dist < NADE_FAR && !plan.mg && !(e.tgt && (e.tgt.y ?? 0) > 1.5 && (e.y ?? 0) < 2) && Math.random() < (holding || (!e.tp && e.tgt && plans.get(e.tgt)?.cover?.there) ? 0.3 : 0.12)) {
+      if (clock >= next[e.team] && dist > NADE_NEAR && dist < NADE_FAR && !plan.mg && !plan.snipe && !(e.tgt && (e.tgt.y ?? 0) > 1.5 && (e.y ?? 0) < 2) && Math.random() < (holding || (!e.tp && e.tgt && plans.get(e.tgt)?.cover?.there) ? 0.3 : 0.12)) {
         next[e.team] = clock + (holding ? DEF_NADE_EVERY : NADE_EVERY) * (0.6 + Math.random() * 0.8);
         lobAt(e, tx + (Math.random() - 0.5) * 4, e.tp ? Math.max(0, eye.y - 1.6) : e.tgt?.y ?? 0, tz + (Math.random() - 0.5) * 4);
         e.kick = 1;
@@ -1410,6 +1501,8 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       fire(e, now, eye, hooks, tx, tz);
       e.burstLeft -= 1;
       if ((limited || plan.mg) && --e.mag <= 0) { e.reload = (FOE_RELOAD + Math.random() * 0.9) / rate; e.burstLeft = 0; }
+      else if (plan.snipe) { e.burstLeft = 0; e.fireIn = 7 + Math.random() * 6; } // aimed, one at a time
+      else if (!gun.auto && !plan.mg) { e.burstLeft = 0; e.fireIn = (60 / gun.rpm) * (1 + Math.random() * 0.7) / rate; } // a bolt-action or single-shot gun: one round at a time
       else if (e.burstLeft > 0) e.fireIn = plan.mg ? 0.07 : (0.08 + Math.random() * 0.05) / rate;
       else if (plan.mg) { e.burstLeft = 14 + Math.floor(Math.random() * 14); e.fireIn = (0.25 + Math.random() * 0.5) / rate; }
       else if (turn(e, plan) === -1) { e.burstLeft = 4 + Math.floor(Math.random() * 4); e.fireIn = (0.3 + Math.random() * 0.5) / rate; } // covering fire: longer, quicker bursts
@@ -1438,17 +1531,18 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     pending.length = 0;
     siege.clear(); siegeIn = 0; supportIn = SUPPORT_AT; wave = 0; besieged[0] = besieged[1] = false; squads.length = 0;
     for (const t of [0, 1]) { counter[t] = false; calm[t] = 0; rearNew[t] = false; attacking[t] = false; out[t] = false; waiting[t] = false; turtle[t] = false; holds[t] = false; }
-    plans.clear(); grid.clear(); held[0] = held[1] = 0; winner = null; finale = false; lastDeath = 0;
+    plans.clear(); grid.clear(); held[0] = held[1] = 0; winner = null; finale = false; allOut = false; lastDeath = 0;
     newsIn = 0; feed = []; said.clear();
     for (const a of [brought, mgKills, ...fallen]) a.fill(0);
     for (const e of list) { e.alive = false; e.root.visible = false; e.flash.visible = false; e.tgt = null; }
     tracers.clear();
-    yours = null;
+    yours = null; youNest = -1;
     for (const side of mounted) for (const g of side.values()) g.gun.rotation.set(0, g.rest, 0);
     nades.clear(); nadeIn[0] = nadeIn[1] = defNadeIn[0] = defNadeIn[1] = 0; spotted[0].clear(); spotted[1].clear();
   };
 
   return {
+    arm(g) { gun = g; },
     begin(s, limitedAmmo = false) {
       cfg = s; limited = limitedAmmo;
       spawned[0] = spawned[1] = alive[0] = alive[1] = 0; kills = 0;
@@ -1471,16 +1565,28 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
     clear() { walls.group.visible = false; guns.visible = false; reset(); crowd.draw(list); },
     take(eye) {
       let best: Enemy | null = null, bd = Infinity;
+      // (at a window of the third floor, you take a sniper's place)
+      for (const e of mine) {
+        if (!e.alive || !plans.get(e)?.snipe) continue;
+        const d = Math.hypot(e.x - eye.x, e.z - eye.z);
+        if (d < 6 && d < bd && Math.abs(eye.y - ((e.y ?? 0) + 1.6)) < 7) { bd = d; best = e; }
+      }
       // the living soldier of yours nearest to where you look from, whatever its post
-      for (const e of mine) { const d = e.alive ? Math.hypot(e.x - eye.x, e.z - eye.z) : Infinity; if (d < bd) { bd = d; best = e; } }
+      if (!best) for (const e of mine) { const d = e.alive ? Math.hypot(e.x - eye.x, e.z - eye.z) : Infinity; if (d < bd) { bd = d; best = e; } }
       if (!best) return null;
+      const sniper = !!plans.get(best)?.snipe;
+      youNest = sniper ? plans.get(best)!.nest ?? -1 : -1;
       best.alive = false; best.root.visible = false; best.flash.visible = false;
       alive[0]--;
-      return { x: best.x, z: best.z, y: best.y ?? 0, hp: best.hp };
+      return { x: best.x, z: best.z, y: best.y ?? 0, hp: best.hp, sniper };
     },
     leave(x, z, hp, y = 0) {
       // (left up on an upper floor, it stays there)
-      spawnOne(0, x, z, y, { post: y > 0.5, go: 0, way: [], grp: 0 });
+      // (left at a third-floor window, it is a sniper again)
+      let nest = 0;
+      if (y > 6) for (let i = 1; i < SNIPERS; i++) if (Math.abs(SNIPE_X[i] - x) < Math.abs(SNIPE_X[nest] - x)) nest = i;
+      youNest = -1;
+      spawnOne(0, x, z, y, y > 6 ? { post: true, go: 0, way: [], grp: 4, snipe: true, nest, home: { kind: "post", x: SNIPE_X[nest], l: SNIPE_L, up: true, top: true } } : { post: y > 0.5, go: 0, way: [], grp: 0 });
       const e = mine.find((u) => u.alive && u.x === x && u.z === z);
       if (e) e.hp = hp;
     },
@@ -1537,9 +1643,9 @@ type Plan = SiegeOrder & { /** 0 the army, 1 the reserve and rear, 2 the house *
       }
     },
     live: () => theirs.filter((e) => e.alive).flatMap((e) => e.hits),
-    damage(e, zone, dirIn, now) {
-      // your round does what anyone's does: DAMAGE, twice that to the head
-      e.hp -= (zone === "head" ? WAR_DAMAGE * 2 : WAR_DAMAGE) * soak(e);
+    damage(e, zone, dirIn, now, power = 1) {
+      // your round does what anyone's does: DAMAGE, twice that to the head (a heavy rifle's, `power` times that)
+      e.hp -= (zone === "head" ? WAR_DAMAGE * 2 : WAR_DAMAGE) * soak(e) * power;
       if (e.hp > 0) return false;
       die(e, zone, dirIn, now);
       return true;

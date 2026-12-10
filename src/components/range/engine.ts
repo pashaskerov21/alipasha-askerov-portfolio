@@ -319,6 +319,13 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     battle.warp?.(speed);
     hud();
   };
+  /** in a battle, the rifle in your hands: yours, or a sniper's M24 when you take a sniper's place */
+  const arm = (id: WeaponId) => {
+    if (weapon.id === id) return;
+    weapon = weaponById(id);
+    ammo = weapon.mag; reloading = false; reloadT = 0; reloadEmpty = false; roundsOut = 1;
+    void load(true);
+  };
   /** at any time: step out and command, or take a living soldier's place and fight (after a fall too) */
   const join = () => {
     if (!inWar() || phase !== "live" || endAt >= 0) return;
@@ -326,6 +333,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       const place = war.take?.(cam.position);
       if (!place) return;
       speed = 1; battle.warp?.(1);
+      arm(place.sniper ? "m24" : setup.weapon);
       jy = jv = 0; grenades = NADES; dead = false; fell = false; hp = place.hp; px = place.x; pz = place.z; gy = place.y; py = gy + EYE_STAND;
       view.pitch = 0;
     } else {
@@ -438,18 +446,18 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     heat = 0; heatU.uHeat.value = 0; wispIn = 0;
     for (const p of smoke) { p.on = false; p.s.visible = false; }
   }
-  async function load() {
+  /** `live`: a rifle changed in the middle of a battle (no loading screen, no armory) */
+  async function load(live = false) {
     const model = weapon.model;
     let shown = 0; // the bar only moves forward
     const mine = ++loadId; // a quicker pick of another rifle makes this load stale
     // the old rifle goes at once (and its heat with it): only the loader shows until the new one is in
     clearRifle();
     coolDown();
-    ev.load(0);
-    setPhase("loading");
+    if (!live) { ev.load(0); setPhase("loading"); }
     try {
       audio.use({ ...SOUNDS, ...weapon.sounds }, weapon.voice);
-      const cloud = await loadCloud(model, touch ? POINTS_PHONE : POINTS, weapon.length, (p) => { if (mine === loadId && p > shown) { shown = p; ev.load(p); } }, weapon.magBox, weapon.scope ? new RegExp(weapon.scope.meshes) : undefined);
+      const cloud = await loadCloud(model, touch ? POINTS_PHONE : POINTS, weapon.length, (p) => { if (!live && mine === loadId && p > shown) { shown = p; ev.load(p); } }, weapon.magBox, weapon.scope ? new RegExp(weapon.scope.meshes) : undefined);
       if (disposed || mine !== loadId) return;
       clearRifle();
       lm = findLandmarks(cloud, weapon.rearSight);
@@ -469,8 +477,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       resize();
       gsap.to(gun.u.uAssemble, { value: 1, duration: 2.6, ease: "power2.out" });
       if (sight) gsap.fromTo(sight.model.body.u.uAssemble, { value: 0 }, { value: 1, duration: 2.6, ease: "power2.out" });
-      ev.load(1);
-      setPhase("armory");
+      if (!live) { ev.load(1); setPhase("armory"); }
     } catch {
       if (mine !== loadId) return;
       ev.error("The rifle could not be loaded. Reload the page to try again.");
@@ -674,7 +681,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     const first = wall === null ? hits[0] : undefined;
     to.copy(first ? first.point : from.copy(cam.position).addScaledVector(dir, wall ?? 200));
     if (first?.object.userData.target) register(first.object.userData.target as Target, first.object.userData.zone as Zone, first.point);
-    else if (first?.object.userData.enemy) strike(first.object.userData.enemy as Enemy, first.object.userData.zone as Zone, first.point);
+    else if (first?.object.userData.enemy) strike(first.object.userData.enemy as Enemy, first.object.userData.zone as Zone, first.point, weapon.power ?? 1);
     else { if (first) targets.puff(first.point, now); else if (wall !== null) { targets.puff(to, now); glow(to, tc, 0.4, 0.08, 0.6); } streak = 0; }
     // the spark where it lands: bigger on steel and with distance, so a far hit still shows
     if (first) {
@@ -741,7 +748,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   }
 
   /** battleground: a round lands on a foe (10 off its 10 health, so it drops); the streak and score run as on the range */
-  function strike(e: Enemy, zone: Zone, at: THREE.Vector3) {
+  function strike(e: Enemy, zone: Zone, at: THREE.Vector3, power = 1) {
     const head = zone === "head";
     const d = at.distanceTo(cam.position);
     streak++;
@@ -749,7 +756,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     if (head) stats.heads++;
     stats.bestStreak = Math.max(stats.bestStreak, streak);
     stats.longest = Math.max(stats.longest, d);
-    const killed = battle.damage(e, zone, dir, now);
+    const killed = battle.damage(e, zone, dir, now, power);
     if (killed) stats.kills++;
     const m = mult(streak);
     const pts = Math.round((head ? 150 : 100) * m * (killed ? 1 : 0.3));
@@ -968,6 +975,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   function begin() {
     score = 0; streak = 0; burst = 0; hitId = 0;
     // (a full magazine every round, whatever the last one ended on or the rifle held)
+    if (weapon.id !== setup.weapon) { weapon = weaponById(setup.weapon); void load(true); }
     ammo = weapon.mag; reloading = false; reloadT = 0; reloadEmpty = false; roundsOut = 1;
     // (a new round starts its own count: the numbers must not carry over from the last one)
     stats.shots = stats.hits = stats.heads = stats.kills = stats.bestStreak = stats.longest = stats.shown = 0;
@@ -983,7 +991,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     showBench(!inBattle());
     // an empty arena in either battle: no overhead baffles, booth, marks or plate stands; only the 1-vs-N line keeps its side baffles
     showFurniture(!inBattle(), !inWar());
-    if (inBattle()) { speed = 1; battle.begin(setup.battle, !isInfinite(setup)); }
+    if (inBattle()) { speed = 1; battle.arm?.({ auto: weapon.auto !== false, power: weapon.power ?? 1, rpm: weapon.rpm }); battle.begin(setup.battle, !isInfinite(setup)); }
     // the commander starts above and behind your side, looking down the field
     if (dead) { py = 80; pz = sideZ(0, 120); view.pitch = -0.6; }
     turn.identity(); spin.x = spin.y = 0; idleT = 99; // back in the armory the rifle sits as built

@@ -18,7 +18,11 @@ export const sideZ = (team: number, u: number) => MID_Z + (team === 0 ? u : -u);
 export const LOW = 1.15; // crouch behind it, shoot over it standing
 const TALL = 2.4; // hides a standing soldier
 const THICK = 0.6;
-const HQ_TOP = 7;
+export const HQ_TOP = 7;
+/** the third storey's top, and the twelve windows in its front wall (x, own metres) the snipers stand at, a little behind the glass */
+const T3 = HQ_TOP + 3;
+export const SNIPE_X = Array.from({ length: 12 }, (_, i) => -13.75 + i * 2.5);
+export const SNIPE_L = 1.3;
 
 type Local = { x0: number; x1: number; l0: number; l1: number; y: number; h: number; slab?: boolean };
 const part = (x0: number, x1: number, l0: number, l1: number, y: number, h: number, slab = false): Local => ({ x0, x1, l0, l1, y, h, slab });
@@ -46,6 +50,13 @@ const HQ: Local[] = [
   across(-15, 15, -3, F, R), along(-15, -3, 0, F, R), along(15, -3, 0, F, R),
   along(-18, 3, 17, F, R), across(-18, -15, 3, F, R), across(-18, -15, 17, F, R),
   along(18, 3, 17, F, R), across(15, 18, 3, F, R), across(15, 18, 17, F, R),
+  // third storey: a floor on the upper walls (open over the stairwell, where the second flights climb), a front wall of twelve windows, solid sides and back, and a roof
+  part(-15, 15, 0, 10, HQ_TOP - 0.3, HQ_TOP, true), part(-15, 15, 18, 20, HQ_TOP - 0.3, HQ_TOP, true),
+  part(-15, -14, 10, 18, HQ_TOP - 0.3, HQ_TOP, true), part(14, 15, 10, 18, HQ_TOP - 0.3, HQ_TOP, true),
+  across(-15, 15, 0, HQ_TOP, HQ_TOP + 0.95), across(-15, 15, 0, T3 - 0.7, T3),
+  ...Array.from({ length: 13 }, (_, i) => part(Math.max(-15, -15 + i * 2.5 - 0.4), Math.min(15, -15 + i * 2.5 + 0.4), -0.25, 0.25, HQ_TOP, T3)),
+  along(-15, 0, 20, HQ_TOP, T3), along(15, 0, 20, HQ_TOP, T3), across(-15, 15, 20, HQ_TOP, T3),
+  part(-15.3, 15.3, -0.3, 20.3, T3, T3 + 0.3, true),
   // sandbags for the guard round the building, then before the main door
   part(-24, -13, -8.1, -7.5, 0, LOW), part(13, 24, -8.1, -7.5, 0, LOW),
   part(-23.8, -23.2, 2, 7.5, 0, LOW), part(-23.8, -23.2, 11.5, 17, 0, LOW), part(23.2, 23.8, 2, 7.5, 0, LOW), part(23.2, 23.8, 11.5, 17, 0, LOW),
@@ -54,6 +65,10 @@ const HQ: Local[] = [
 /** the two flights, rising from l = 10 to l = 18 */
 const STAIRS = [[-14, -9], [9, 14]] as const;
 const STAIR_L0 = 10, STAIR_L1 = 18;
+/** the second flights, over the first: from the upper floor at l = 18 back to the third floor at l = 10 */
+const RISE2 = HQ_TOP - HQ_FLOOR;
+/** (they stand beside the first flights, in the middle of the stairwell: up the first, along the landing at the back, and back up the second) */
+const STAIRS2 = [[-8.5, -3.5], [3.5, 8.5]] as const;
 
 function hqBoxes(team: number): Box[] {
   return HQ.map((p) => ({ x: (p.x0 + p.x1) / 2, w: p.x1 - p.x0, z: sideZ(team, HQ_U + (p.l0 + p.l1) / 2), d: p.l1 - p.l0, y: p.y, h: p.h, slab: p.slab }));
@@ -135,6 +150,7 @@ export function floorAt(x: number, z: number, y: number): number {
     if (l < -3 || l > 20 || Math.abs(x) > 18) continue;
     const take = (h: number) => { if (h > best && h <= y + 0.7) best = h; };
     if (l >= STAIR_L0 && l <= STAIR_L1 && STAIRS.some(([a, b]) => x > a && x < b)) take(F * Math.ceil((l - STAIR_L0) / 0.8 - 1e-6) / 10);
+    if (l >= STAIR_L0 && l <= STAIR_L1 && STAIRS2.some(([a, b]) => x > a && x < b)) take(F + RISE2 * Math.ceil((STAIR_L1 - l) / 0.8 - 1e-6) / 10);
     for (const p of HQ) if (p.slab && x >= p.x0 && x <= p.x1 && l >= p.l0 && l <= p.l1) take(p.h);
   }
   return best;
@@ -161,6 +177,10 @@ export function createCover(scene: THREE.Scene, fill: THREE.Material, edge: THRE
     for (const t of [0, 1]) for (const [a, c] of STAIRS) for (let i = 0; i < 10; i++) {
       const l = STAIR_L0 + (i + 0.5) * 0.8;
       { const h = (F * (i + 1)) / 10; solid.push(new THREE.BoxGeometry(c - a, h, 0.8).translate((a + c) / 2, h / 2, sideZ(t, HQ_U + l))); }
+    }
+    for (const t of [0, 1]) for (const [a, c] of STAIRS2) for (let i = 0; i < 10; i++) {
+      const l = STAIR_L1 - (i + 0.5) * 0.8, h = (RISE2 * (i + 1)) / 10;
+      solid.push(new THREE.BoxGeometry(c - a, h, 0.8).translate((a + c) / 2, F + h / 2, sideZ(t, HQ_U + l)));
     }
     const outlines = solid.map((g) => new THREE.EdgesGeometry(g));
     const bands = COVER.filter((b) => !b.slab).map((b) => box(b, 0.02, 0.05, b.h - 0.03));

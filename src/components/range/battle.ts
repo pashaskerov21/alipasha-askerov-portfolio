@@ -491,12 +491,14 @@ export type Fight = {
   /** the speed of the fight (2 while you watch at double speed), so that rounds in the air keep pace with it */
   warp?(k: number): void;
   /** the commander's word; the reply is for the screen */
+  /** every soldier carries what you carry */
+  arm?(g: { auto: boolean; power: number; rpm: number }): void;
   begin(s: BattleSetup, limitedAmmo?: boolean): void;
   blockRay(o: THREE.Vector3, d: THREE.Vector3, max: number): number | null;
   clear(): void;
   update(dt: number, now: number, eye: THREE.Vector3, hooks: Hooks, moving?: number, playerAlive?: boolean): void;
   live(): THREE.Object3D[];
-  damage(e: Enemy, zone: "head" | "body", dirIn: THREE.Vector3, now: number): boolean;
+  damage(e: Enemy, zone: "head" | "body", dirIn: THREE.Vector3, now: number, power?: number): boolean;
   left(): number; onField(): number; kills(): number; total(): number;
   /** your side still standing (not counting you): on the field and yet to come, and the side's size */
   mates(): number; matesOf(): number;
@@ -511,7 +513,7 @@ export type Fight = {
   /** you throw a grenade from `eye` the way `dir` points */
   lob?(eye: THREE.Vector3, dir: THREE.Vector3): void;
   /** join the fight: the soldier of your side nearest to you steps out and you take its place and health (null: none left) */
-  take?(eye: THREE.Vector3): { x: number; z: number; y: number; hp: number } | null;
+  take?(eye: THREE.Vector3): { x: number; z: number; y: number; hp: number; sniper?: boolean } | null;
   /** step out again: a soldier takes your place with your health */
   leave?(x: number, z: number, hp: number, y?: number): void;
   dispose(): void;

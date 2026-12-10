@@ -38,6 +38,8 @@ export type Weapon = {
   /** hip-fire cone (radians); aimed fire is near exact */
   spread: number;
   credit?: { title: string; author: string; url: string; license: string };
+  /** its round's punch in a team battle, × an ordinary round (a heavy rifle drops anyone with one) */
+  power?: number;
   /** false: one shot per pull (a bolt or semi-automatic); default is full auto while the trigger is held */
   auto?: boolean;
   /** a scoped rifle: aiming looks through its scope, at this magnification, in place of iron sights */
@@ -63,6 +65,7 @@ export const SOUNDS: SoundFiles = {};
 export const WEAPONS: Weapon[] = [
   {
     id: "ak74",
+    power: 2.35, // 47 a round, as in PUBG (a soldier has 100)
     name: "AK-47",
     kind: "Assault rifle",
     caliber: "7.62×39 mm",
@@ -90,6 +93,7 @@ export const WEAPONS: Weapon[] = [
   },
   {
     id: "m416",
+    power: 2.05, // 41
     name: "M416",
     kind: "Assault rifle",
     caliber: "5.56×45 mm",
@@ -115,6 +119,7 @@ export const WEAPONS: Weapon[] = [
   },
   {
     id: "m249",
+    power: 2.25, // 45
     name: "M249",
     kind: "Light machine gun",
     caliber: "5.56×45 mm",
@@ -145,6 +150,7 @@ export const WEAPONS: Weapon[] = [
   },
   {
     id: "m24",
+    power: 50,
     name: "M24",
     kind: "Sniper rifle",
     caliber: "7.62×51 mm",
