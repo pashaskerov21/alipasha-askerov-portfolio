@@ -24,15 +24,14 @@
   text-transform: uppercase;
   color: var(--dim);
 }
-.top { top: max(20px, env(safe-area-inset-top)); }
 .bot { bottom: max(26px, env(safe-area-inset-bottom)); }
 /* long project titles truncate instead of pushing the percentage off-screen */
 .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pct { flex: none; }
+.pct { flex: none; font-size: 16px; }
 
 @media (max-width: 640px) {
   .row { left: 18px; right: 18px; font-size: 10px; }
-  .meta { display: none; }
+  .pct { font-size: 14px; }
 }
 .fg { color: var(--fg); font-variant-numeric: tabular-nums; }
 .signal { color: var(--signal); }

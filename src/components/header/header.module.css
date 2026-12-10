@@ -6,7 +6,7 @@
   height: calc(48px + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   display: grid;
-  grid-template-columns: auto 1fr auto auto auto auto;
+  grid-template-columns: auto 1fr auto auto auto;
   background: rgb(14 14 12 / 0.92);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -30,7 +30,7 @@
 .fg { color: var(--fg); font-variant-numeric: tabular-nums; }
 
 .brand { color: var(--fg); }
-.brand b { font-weight: 500; }
+.logo { display: block; width: 28px; height: 28px; color: var(--signal); }
 .sq { width: 6px; height: 6px; background: var(--signal); }
 
 .nav { gap: 0; padding: 0 6px; }
@@ -81,7 +81,7 @@
 @media (max-width: 899px) {
   .bar { height: calc(52px + env(safe-area-inset-top)); grid-template-columns: 1fr auto auto; }
   .cell { padding: 0 16px; }
-  .nav, .status, .tz, .play { display: none; }
+  .nav, .status, .tz, .play, .cvLink { display: none; }
   .clock { gap: 6px; }
 
   .toggle {

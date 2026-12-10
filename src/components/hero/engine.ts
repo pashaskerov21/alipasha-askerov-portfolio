@@ -304,7 +304,7 @@ export function latentArchiveEngine(
     }
     u.uCenter.value.set(place.x, place.y, 0);
     u.uR.value = place.r;
-    u.uRepel.value = (mobile ? 70 : 120) * px2w;
+    u.uRepel.value = (mobile ? 40 : 60) * px2w;
     if (ready) layoutName();
   };
 

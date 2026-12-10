@@ -51,7 +51,6 @@ export default function Preloader({ data, onReveal, onDone }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const pctEl = useRef<HTMLSpanElement>(null);
-  const statusEl = useRef<HTMLSpanElement>(null);
   const codeEl = useRef<HTMLSpanElement>(null);
   const passEl = useRef<HTMLSpanElement>(null);
 
@@ -70,14 +69,12 @@ export default function Preloader({ data, onReveal, onDone }: Props) {
     const ui = el.querySelectorAll("[data-ui]");
     const reticle = el.querySelector("[data-reticle]");
     const bg = el.querySelector("[data-bg]");
-    const lock = () => { statusEl.current!.textContent = "Signal locked"; };
 
     const tl = gsap.timeline();
     if (still) {
       // reduced motion: no flight; the tunnel stands at the job now, then the page fades in
       state.p = 1;
       pctEl.current!.textContent = "100";
-      lock();
       tl.fromTo(ui, { opacity: 0 }, { opacity: 1, duration: 0.3 })
         .to({}, { duration: 0.6 })
         .call(onReveal)
@@ -88,7 +85,6 @@ export default function Preloader({ data, onReveal, onDone }: Props) {
         // 1 — flight: load progress moves the camera ring to ring
         .add(fakeProgress((p) => { state.p = p / 100; pctEl.current!.textContent = pad3(p); }, 0.95), 0.1)
         // 2 — arrival: the camera settles before the job now, which lights up
-        .call(lock)
         .to({}, { duration: 0.5 })
         // 3 — exit: accelerate through the last ring; the page shows through as we pass it
         .to(state, { warp: 1, duration: 1.7, ease: "power2.in" })
@@ -108,10 +104,6 @@ export default function Preloader({ data, onReveal, onDone }: Props) {
       <i className={s.bg} data-bg />
       <canvas ref={cv} className={s.canvas} />
       <i className={s.reticle} data-reticle />
-      <div className={`${s.row} ${s.top}`} data-ui>
-        <span><span className={s.signal}>●</span> <span ref={statusEl}>Tracing the pipeline</span></span>
-        <span className={s.meta}>Portfolio · Baku · v2</span>
-      </div>
       <div className={`${s.row} ${s.bot}`} data-ui>
         <span className={s.status}>
           <span ref={codeEl} className={s.signal} /> <span ref={passEl} className={s.fg}>Entering the pipeline</span>

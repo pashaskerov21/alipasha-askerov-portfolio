@@ -3,22 +3,9 @@
 import { useEffect, useRef } from "react";
 import s from "./network.module.css";
 
-type Path = { pts: [number, number][]; seg: number[]; len: number };
-type Pulse = { p: Path; t: number; v: number; tail: number };
-
-/** The point `d` px along a path. */
-function at(p: Path, d: number): [number, number] {
-  d = Math.max(0, d);
-  let k = 0;
-  while (k < p.seg.length && d > p.seg[k]) { d -= p.seg[k]; k++; }
-  if (k >= p.seg.length) return p.pts[p.pts.length - 1];
-  const a = p.pts[k], b = p.pts[k + 1], f = d / p.seg[k];
-  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-}
-
 /**
- * The hero's backdrop, from the Control Room concept: a node grid that lights up
- * around the cursor, circuit-like pipes, and orange signal pulses travelling along them.
+ * The hero's backdrop, from the Control Room concept: a precise square grid (graph paper)
+ * whose lines and crossings light up orange around the cursor.
  * Draws only while it is on screen; under reduced motion it paints one still frame.
  */
 export default function Network() {
@@ -31,7 +18,7 @@ export default function Network() {
     const light = innerWidth < 768 || matchMedia("(hover: none)").matches;
     const G = light ? 64 : 56;
 
-    let W = 0, H = 0, cols = 0, rows = 0, paths: Path[] = [], pulses: Pulse[] = [];
+    let W = 0, H = 0, cols = 0, rows = 0, gx = 0, gy = 0;
     const mouse = { x: -9999, y: -9999 };
 
     const build = () => {
@@ -39,94 +26,72 @@ export default function Network() {
       W = cv.clientWidth; H = cv.clientHeight;
       cv.width = W * dpr; cv.height = H * dpr;
       cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cols = Math.ceil(W / G) + 1; rows = Math.ceil(H / G) + 1;
-      paths = [];
-      const count = Math.round(W / (light ? 110 : 70));
-      for (let i = 0; i < count; i++) {
-        let x = -1, y = Math.floor(Math.random() * rows);
-        const pts: [number, number][] = [[x * G, y * G]];
-        while (x < cols) {
-          if (Math.random() < 0.62) x += 1 + Math.floor(Math.random() * 3);
-          else {
-            const ny = Math.max(0, Math.min(rows - 1, y + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2))));
-            if (ny === y) continue;
-            y = ny;
-          }
-          pts.push([x * G, y * G]);
-        }
-        const seg: number[] = [];
-        let len = 0;
-        for (let k = 1; k < pts.length; k++) {
-          const d = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
-          seg.push(d); len += d;
-        }
-        paths.push({ pts, seg, len });
-      }
-      pulses = paths.map((p) => ({ p, t: Math.random() * p.len, v: 70 + Math.random() * 160, tail: 90 + Math.random() * 160 }));
+      cols = Math.ceil(W / G) + 2; rows = Math.ceil(H / G) + 2;
+      // the lattice is anchored: a horizontal line sits exactly on the header's bottom edge,
+      // and a vertical line on the page's centre, so the grid reads symmetric with the bar and the layout
+      const hb = document.querySelector("header")?.getBoundingClientRect().bottom ?? 48;
+      const top = cv.getBoundingClientRect().top;
+      gy = (((Math.round(hb - 1 - top) % G) + G) % G) - G;
+      gx = (Math.round(W / 2) % G) - G;
     };
 
-    const draw = (dt: number) => {
+    const draw = () => {
       cx.clearRect(0, 0, W, H);
       const r = cv.getBoundingClientRect();
       const mx = mouse.x - r.left, my = mouse.y - r.top;
-      // node grid
-      for (let i = 0; i < cols; i++) {
-        for (let j = 0; j < rows; j++) {
-          const x = i * G, y = j * G, k = Math.max(0, 1 - Math.hypot(x - mx, y - my) / 180);
-          if (k > 0) {
-            cx.fillStyle = `rgba(255,77,0,${0.25 + k * 0.75})`;
-            const sz = 1 + k * 3;
-            cx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
-          } else {
-            cx.fillStyle = "rgba(232,230,225,.16)";
-            cx.fillRect(x - 0.5, y - 0.5, 1, 1);
-          }
-        }
-      }
-      // pipes
+      const R = 200;
+      // grid lines, each cell a perfect square; the base is quiet
       cx.lineWidth = 1;
       cx.strokeStyle = "rgba(232,230,225,.07)";
-      for (const p of paths) {
-        cx.beginPath();
-        p.pts.forEach((q, i) => (i ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1])));
-        cx.stroke();
+      cx.beginPath();
+      for (let i = 0; i < cols; i++) { const x = Math.round(gx + i * G) + 0.5; cx.moveTo(x, 0); cx.lineTo(x, H); }
+      for (let j = 0; j < rows; j++) { const y = Math.round(gy + j * G) + 0.5; cx.moveTo(0, y); cx.lineTo(W, y); }
+      cx.stroke();
+      if (mx < -999) return;
+      // lines glow orange near the cursor, fading with distance
+      for (let i = 0; i < cols; i++) {
+        const x = Math.round(gx + i * G) + 0.5, dx = Math.abs(x - mx);
+        if (dx >= R) continue;
+        const h = Math.sqrt(R * R - dx * dx);
+        const g = cx.createLinearGradient(0, my - h, 0, my + h);
+        const a = (1 - dx / R) * 0.55;
+        g.addColorStop(0, "rgba(255,77,0,0)"); g.addColorStop(0.5, `rgba(255,77,0,${a})`); g.addColorStop(1, "rgba(255,77,0,0)");
+        cx.strokeStyle = g;
+        cx.beginPath(); cx.moveTo(x, my - h); cx.lineTo(x, my + h); cx.stroke();
       }
-      // signal pulses
-      for (const sg of pulses) {
-        sg.t += sg.v * dt;
-        if (sg.t - sg.tail > sg.p.len) sg.t = 0;
-        const N = 14;
-        for (let i = 0; i < N; i++) {
-          const a = at(sg.p, sg.t - sg.tail * (i / N)), b = at(sg.p, sg.t - sg.tail * ((i + 1) / N));
-          cx.strokeStyle = `rgba(255,77,0,${(1 - i / N) * 0.85})`;
-          cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]); cx.stroke();
+      for (let j = 0; j < rows; j++) {
+        const y = Math.round(gy + j * G) + 0.5, dy = Math.abs(y - my);
+        if (dy >= R) continue;
+        const w = Math.sqrt(R * R - dy * dy);
+        const g = cx.createLinearGradient(mx - w, 0, mx + w, 0);
+        const a = (1 - dy / R) * 0.55;
+        g.addColorStop(0, "rgba(255,77,0,0)"); g.addColorStop(0.5, `rgba(255,77,0,${a})`); g.addColorStop(1, "rgba(255,77,0,0)");
+        cx.strokeStyle = g;
+        cx.beginPath(); cx.moveTo(mx - w, y); cx.lineTo(mx + w, y); cx.stroke();
+      }
+      // crossings pop as small squares
+      for (let i = 0; i < cols; i++) {
+        for (let j = 0; j < rows; j++) {
+          const x = Math.round(gx + i * G) + 0.5, y = Math.round(gy + j * G) + 0.5, k = Math.max(0, 1 - Math.hypot(x - mx, y - my) / R);
+          if (k <= 0) continue;
+          cx.fillStyle = `rgba(255,77,0,${0.2 + k * 0.8})`;
+          const sz = 1 + k * 3;
+          cx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
         }
-        const h = at(sg.p, sg.t);
-        cx.fillStyle = "#ff4d00";
-        cx.fillRect(h[0] - 2, h[1] - 2, 4, 4);
-      }
-      // read-out ring around the cursor
-      if (mx > -999) {
-        cx.strokeStyle = "rgba(255,77,0,.35)";
-        cx.setLineDash([2, 6]);
-        cx.beginPath(); cx.arc(mx, my, 180, 0, Math.PI * 2); cx.stroke();
-        cx.setLineDash([]);
       }
     };
 
     build();
-    if (still) { draw(0); const onSize = () => { build(); draw(0); }; addEventListener("resize", onSize); return () => removeEventListener("resize", onSize); }
+    if (still) { draw(); const onSize = () => { build(); draw(); }; addEventListener("resize", onSize); return () => removeEventListener("resize", onSize); }
 
-    let raf = 0, last = 0, visible = true;
-    const frame = (now: number) => {
+    let raf = 0, visible = true;
+    const frame = () => {
       raf = 0;
       if (!visible || document.hidden) return;
-      const dt = Math.min(0.05, (now - (last || now)) / 1000);
-      last = now;
-      draw(dt);
+      draw();
       raf = requestAnimationFrame(frame);
     };
-    const run = () => { if (!raf && visible && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
+    const run = () => { if (!raf && visible && !document.hidden) { raf = requestAnimationFrame(frame); } };
 
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; run(); });
     io.observe(cv);

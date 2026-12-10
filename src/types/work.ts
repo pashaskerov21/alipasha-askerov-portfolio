@@ -1,7 +1,7 @@
 /** 03 Work — curated project record. One source for every Work variant. */
 
 export type WorkTier = "selected" | "contribution" | "archive" | "tool";
-export type WorkEra = "adu" | "safaroff" | "proton" | "own";
+export type WorkEra = "adu" | "safaroff" | "proton" | "freelance" | "own";
 export type WorkStatus = "live" | "store" | "internal" | "staging" | "offline";
 
 export type WorkLink = { label: string; href: string };

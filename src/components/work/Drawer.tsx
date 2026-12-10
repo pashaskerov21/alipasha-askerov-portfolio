@@ -7,7 +7,6 @@ import { lockScroll, unlockScroll } from "@/components/site/scroll";
 import Workflow from "./Workflow";
 import Trace from "./Trace";
 import s from "./drawer.module.css";
-import { useKinetic } from "@/components/motion/kinetic";
 
 /**
  * A project's file: slides in from the right on desktop, up from the bottom on phones.
@@ -17,8 +16,6 @@ export default function Drawer({ w, onClose }: { w: WorkItem | null; onClose: ()
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLElement | null>(null);
   const open = !!w;
-  // the kicker and title play as the file opens, and again for each project (they are keyed by slug)
-  useKinetic(root, { now: true, deps: [w?.slug] });
 
   useEffect(() => {
     if (!open) return;
@@ -53,14 +50,14 @@ export default function Drawer({ w, onClose }: { w: WorkItem | null; onClose: ()
       <div className={s.scrim} data-scrim onClick={onClose} aria-hidden />
       <article className={s.panel} data-panel role="dialog" aria-modal="true" aria-labelledby="file-title" tabIndex={-1}>
         <header className={s.bar}>
-          <span><b>U.{unit(w)}</b> · {w.era === "own" ? era.label : `at ${era.label}`} · {era.period}</span>
+          <span><b>U.{unit(w)}</b> · {w.era === "own" || w.era === "freelance" ? era.label : `at ${era.label}`} · {era.period}</span>
           <Status s={w.status} />
           <button type="button" className={s.close} onClick={onClose} aria-label="Close file"><i /></button>
         </header>
 
         <div className={s.body} data-lenis-prevent>
-          <p key={`k-${w.slug}`} className={s.kicker}><span data-decode>{w.kind} — {w.role}</span></p>
-          <h3 key={`t-${w.slug}`} id="file-title" className={s.title} data-assemble>{w.title}{w.note && <em>{w.note}</em>}</h3>
+          <p className={s.kicker} data-in>{w.kind} — {w.role}</p>
+          <h3 id="file-title" className={s.title} data-in>{w.title}{w.note && <em>{w.note}</em>}</h3>
           {w.client && <p className={s.client} data-in>{w.client}</p>}
           <p className={s.summary} data-in>{w.summary}</p>
           {w.links.length > 0 && (

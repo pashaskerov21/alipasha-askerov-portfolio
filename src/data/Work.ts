@@ -56,6 +56,7 @@ export const WORK_ERAS: WorkEraInfo[] = [
   { id: "adu", label: "AI Center", org: "Azerbaijan University of Languages", period: "2026 —" },
   { id: "safaroff", label: "Safaroff", org: "Digital product agency", period: "2025 — 26" },
   { id: "proton", label: "Proton", org: "First studio years", period: "2022 — 24" },
+  { id: "freelance", label: "Freelance", org: "Independent client work", period: "2026" },
   { id: "own", label: "Own tools", org: "Built for myself", period: "ongoing" },
 ];
 
@@ -115,7 +116,7 @@ const WorkData: WorkItem[] = [
       "Built the interactive 3D scene with Three.js and the animated transitions with GSAP.",
       "Implemented multilingual content in Azerbaijani, English and Russian, with a dedicated page for each project of the Center.",
     ],
-    links: [{ label: "Live", href: "https://artificial-intelligence-center-webs.vercel.app/" }],
+    links: [{ label: "Live", href: "https://sim.adu.edu.az" }],
     status: "live",
     shots: { d1: `${dir}/aic-d.webp` },
   },
@@ -244,6 +245,21 @@ const WorkData: WorkItem[] = [
     shots: shots("marsoverseas", "d1"),
   },
 
+  // ───────────── archive: freelance, then Proton ─────────────
+  {
+    slug: "digitalschool",
+    title: "Digital School",
+    tier: "archive",
+    era: "freelance",
+    kind: "Website · Azerbaijani",
+    role: "Solo",
+    stack: ["Next.js", "TypeScript"],
+    summary: "One-page presentation of Rəqəmsal Məktəb, a platform for inclusive education that brings students with special needs, parents, teachers, school directors, specialists and the Ministry into one environment: a map of roles, sample dashboards for directors and the Ministry, and an accessibility panel with text size, a light mode and reduced motion. Built it solo.",
+    links: [{ label: "Live", href: "https://digital-school-webpage.vercel.app/" }],
+    status: "live",
+    shots: shots("digitalschool", "d1"),
+  },
+
   // ───────────── archive (Proton) ─────────────
   ...([
     ["livementors", "LiveMentors", "Charity", "Fullstack", ["Next.js", "TypeScript", "Laravel"], "https://livementors-nextjs.vercel.app/az", ["d1"]],
@@ -265,7 +281,7 @@ const WorkData: WorkItem[] = [
     ["futureart", "FutureArt", "Corporate", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://futureart.netlify.app/", ["d1"]],
     ["rbe", "RBE Company", "One-page", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://rbecompany.netlify.app/", ["d1"]],
     ["akc", "AKC Conference", "Conference", "Fullstack", ["Laravel", "JavaScript"], "http://conference.akc.az/", ["d1"]],
-    ["sevgile", "Sevgile", "Charity", "Backend", ["Laravel"], "https://sevgiile.az/", ["d1"]],
+    // ["sevgile", "Sevgile", "Charity", "Backend", ["Laravel"], "https://sevgiile.az/", ["d1"]],
     ["amal", "Amal", "Charity", "Backend", ["Laravel"], "https://amal.az/", ["d1"]],
     ["mlimport", "ML Import", "Corporate", "Fullstack", ["Laravel", "JavaScript"], "", ["d1"]],
     ["icx", "ICX ID", "Platform", "Fullstack", ["Laravel", "JavaScript"], "", ["d1"]],

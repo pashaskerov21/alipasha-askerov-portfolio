@@ -15,7 +15,7 @@ gsap.registerPlugin(Flip);
 const GROUPS: { tier: WorkTier; label: string; note: string }[] = [
   { tier: "selected", label: "Selected", note: "Click any file to open it" },
   { tier: "contribution", label: "Contributed", note: "Joined mid-project · new pages, responsive and UI fixes" },
-  { tier: "archive", label: "Archive", note: "Proton, 2022 — 24 · mostly staging builds" },
+  { tier: "archive", label: "Archive", note: "" },
   { tier: "tool", label: "Own tools", note: "Built for myself, used every day" },
 ];
 

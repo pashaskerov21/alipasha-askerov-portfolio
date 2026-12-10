@@ -11,7 +11,7 @@ gsap.registerPlugin(SplitText, ScrambleTextPlugin, ScrollTrigger, useGSAP);
 
 /**
  * Type & Touch, site-wide. Mark elements and call useKinetic on their section:
- * - `data-decode`   the text decodes out of signal noise (kickers, readouts)
+ * - `data-decode`   kickers fade in as they scroll into view (the `decode()` helper still scrambles the pipeline readout)
  * - `data-assemble` the title assembles letter by letter; on desktop the letters near the pointer lift and turn orange
  * - `data-mag`      the button leans toward the pointer and springs back (it only moves: its shape stays)
  * Reduced motion: nothing moves. Touch screens: no hover effects, the entrances stay.
@@ -86,7 +86,11 @@ export function useKinetic(scope: React.RefObject<HTMLElement | null>, { now = f
       if (hover) off.push(lift(t, chars));
       off.push(() => split.revert());
     });
-    q("[data-decode]").forEach((d) => when(d, () => decode(d)));
+    // kickers: a plain fade as they scroll in
+    q("[data-decode]").forEach((d) => {
+      gsap.set(d, { autoAlpha: 0 });
+      when(d, () => gsap.to(d, { autoAlpha: 1, duration: 0.6, ease: "power2.out" }));
+    });
     if (hover) q("[data-mag]").forEach((b) => off.push(magnet(b)));
 
     return () => off.forEach((f) => f());

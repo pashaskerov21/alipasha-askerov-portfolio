@@ -37,8 +37,10 @@ export default function Header({ cv, socials }: HeaderProps) {
   return (
     <>
       <header className={s.bar} data-open={open}>
-        <a href="#index" className={`${s.cell} ${s.brand}`} onClick={jump(go, "index")}>
-          <i className={s.sq} /> <b>AA</b> <span className={s.dim}>/ SYS.v2</span>
+        <a href="#index" className={`${s.cell} ${s.brand}`} onClick={jump(go, "index")} aria-label="Alipasha Askerov — back to top">
+          <svg className={s.logo} viewBox="0 0 64 64" aria-hidden>
+            <path d="M4 37C11 37 11 17 20 17S27 48 35 48S41 22 47 22S53 35 60 35" fill="none" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </a>
         <nav className={`${s.cell} ${s.nav}`} aria-label="Primary">
           {NAV.map((it) => (
@@ -56,13 +58,13 @@ export default function Header({ cv, socials }: HeaderProps) {
           ))}
         </nav>
         <Link href="/playground" className={`${s.cell} ${s.play}`} onMouseEnter={(e) => scramble(e.currentTarget.lastElementChild as HTMLElement)}>
-          <i className={s.tri} /> <span>Playground</span>
+          <span>Play Game</span>
         </Link>
+        <a href={cv} target="_blank" rel="noreferrer" className={`${s.cell} ${s.play} ${s.cvLink}`} onMouseEnter={(e) => scramble(e.currentTarget.lastElementChild as HTMLElement)}>
+          <span>CV</span>
+        </a>
         <div className={`${s.cell} ${s.clock}`}>
           <span className={s.dim}>Baku</span> <span className={s.fg}>{time}</span> <span className={`${s.dim} ${s.tz}`}>GMT+4</span>
-        </div>
-        <div className={`${s.cell} ${s.status}`}>
-          <i className={s.dot} /> Available
         </div>
         <button
           type="button"
@@ -100,7 +102,7 @@ export default function Header({ cv, socials }: HeaderProps) {
               {mail && <a href={mail.href}>Email</a>}
               <a href={cv} target="_blank" rel="noreferrer" data-mag>CV ↓</a>
               {github && <a href={github.href} target="_blank" rel="noreferrer">GitHub ↗</a>}
-              <Link href="/playground" className={s.playRow}><i className={s.tri} /> Playground · Range</Link>
+              <Link href="/playground" className={s.playRow}>Play Game</Link>
             </div>
           </div>
         </div>

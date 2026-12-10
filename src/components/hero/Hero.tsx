@@ -96,7 +96,6 @@ export default function Hero({ data, play }: HeroProps) {
   useIntro(root, play, (tl) => {
     tl.fromTo(form.current, { value: 0 }, { value: 1, duration: 2.6, ease: "expo.out" })
       .to("[data-in]", { opacity: 1, duration: 1, stagger: 0.07 }, 0.7)
-      .fromTo("[data-draw]", { scaleX: 0 }, { scaleX: 1, duration: 1.2, ease: "expo.inOut" }, 0.9)
       .call(() => eng.current?.live(), [], 1);
   });
   useEffect(() => {
@@ -116,7 +115,6 @@ export default function Hero({ data, play }: HeroProps) {
         <div className={s.top} data-in data-top>
           <span>00 — Index</span>
           <span className={s.hint}>
-            <span className={s.ha}>Latent field · move to disturb</span>
             <span className={s.hb}>Archive · drag to turn</span>
           </span>
         </div>
@@ -126,15 +124,11 @@ export default function Hero({ data, play }: HeroProps) {
           <p className={s.tagline} data-in>
             <span>{data.tagline[0]}</span><br />{data.tagline[1]}
           </p>
-          <i className={s.rule} data-draw />
           <dl className={s.spec}>
-            <div data-in><dt>Role</dt><dd>{data.role}</dd></div>
-            <div data-in><dt>Unit</dt><dd>{data.unit}</dd></div>
-            <div data-in><dt>Core stack</dt><dd>{data.stack.slice(0, 4).join(" · ")}</dd></div>
             <div data-in className={s.cue}><dt>Scroll</dt><dd>Into the archive <span>↓</span></dd></div>
           </dl>
           {/* phones have no header link: the playground (a firing range) is offered here */}
-          <Link href="/playground" className={s.play} data-in><i className={s.tri} /> Playground · Range</Link>
+          <Link href="/playground" className={s.play} data-in>Play Game</Link>
         </div>
 
         {/* archive stage */}

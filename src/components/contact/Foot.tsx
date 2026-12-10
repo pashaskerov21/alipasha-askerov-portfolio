@@ -19,7 +19,7 @@ export default function Foot() {
       <span>© <span ref={year} /> {NAME}</span>
       <span>{CITY} <b>{time || "--:--"}</b> GMT+4</span>
       <span>Built with Next.js · GSAP</span>
-      <Link href="/playground" className={s.play}><i className={s.tri} /> Playground</Link>
+      <Link href="/playground" className={s.play}>Play Game</Link>
       <button type="button" onClick={top}>Back to top ↑</button>
     </footer>
   );

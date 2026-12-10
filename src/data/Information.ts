@@ -23,7 +23,7 @@ const PersonalInformationData: PersonalInformationDataType = {
   },
   aboutText:
     "<p><strong>Software Engineer</strong> focused on building scalable, maintainable, and high-quality software systems. Experienced in full-stack web and mobile development using <strong>Next.js, React Native, Laravel, Node.js, and TypeScript</strong>, with hands-on experience integrating AI-powered features into production applications.</p><p>Strong believer in clean architecture, reusable systems, and thoughtful engineering, with experience delivering products from system design and implementation to deployment.</p>",
-  cv: "/personal/Alipasha_Askerov_CV.pdf",
+  cv: "/personal/Alipasha-Askerov-CV.pdf",
   experience: [
     {
       id: 1,

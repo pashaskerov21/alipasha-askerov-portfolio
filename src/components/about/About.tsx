@@ -54,7 +54,7 @@ export default function About() {
           <div className={s.info}>
             <dl className={s.facts} data-rv>{FACTS.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}</dl>
             <p className={s.links} data-rv>
-              <a className={s.cv} href={CV} download data-mag>Download CV ↓</a>
+              <a className={s.cv} href={CV} target="_blank" rel="noreferrer" data-mag>View CV ↗</a>
               {LINKS.map((l) => (
                 <a key={l.short} href={l.href} target={l.href.startsWith("mailto:") ? undefined : "_blank"} rel="noreferrer">{l.label} ↗</a>
               ))}
