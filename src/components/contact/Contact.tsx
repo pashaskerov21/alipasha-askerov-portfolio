@@ -26,7 +26,7 @@ export default function Contact() {
       <Ripple sent={state.status === "ok" ? state.at : 0} />
       <header className={s.head}>
         <p className={s.kicker}><span className={s.sig}>■</span> <span data-decode>05 — Contact</span></p>
-        <p className={`${s.mono} ${s.meta}`}><span className={s.pulse} />{STATUS} · {REPLY}</p>
+        <p className={`${s.mono} ${s.meta}`}><span className={s.pulse} /><span>{STATUS}</span><span className={s.sep} aria-hidden> · </span><span>{REPLY}</span></p>
       </header>
 
       <form key={formKey} action={action} className={s.form} noValidate autoComplete="off">
