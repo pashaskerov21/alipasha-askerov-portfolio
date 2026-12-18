@@ -65,6 +65,11 @@
 .hl { list-style: none; display: grid; gap: 14px; max-width: 64ch; margin-bottom: 40px; }
 .hl li { display: grid; grid-template-columns: 34px 1fr; font-size: 16px; line-height: 1.5; }
 .hl li span { font-family: var(--font-mono), monospace; font-size: 10px; color: var(--dim); padding-top: 5px; }
+.event { display: grid; gap: 14px; margin: 36px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.event .kicker { color: var(--signal); }
+.eventTitle { font-family: var(--font-display, var(--font-sans)), sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.eventText { max-width: 58ch; font-size: 15px; line-height: 1.55; color: var(--dim); }
+.event .top { margin-top: 4px; }
 .spec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .spec dt { margin-bottom: 10px; }
 .spec dd { font-size: 14px; line-height: 1.5; }

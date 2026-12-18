@@ -16,6 +16,15 @@ export type WorkShots = {
   /** a single-colour SVG logo, drawn with a CSS mask */ mark?: string;
 };
 
+/** A real-world moment tied to the project (an official launch, a talk): photo, caption and sources. */
+export type WorkMilestone = {
+  label: string;
+  title: string;
+  text: string;
+  photo: { src: string; w: number; h: number; alt: string; caption: string };
+  links: WorkLink[];
+};
+
 export type WorkItem = {
   slug: string;
   title: string;
@@ -33,6 +42,7 @@ export type WorkItem = {
   /** selected work only: what made it hard / what I built */
   highlights?: string[];
   team?: WorkPerson[];
+  milestone?: WorkMilestone;
   links: WorkLink[];
   status: WorkStatus;
   shots: WorkShots;

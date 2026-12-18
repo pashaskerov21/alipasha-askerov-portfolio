@@ -35,7 +35,7 @@ export const FACTS: { k: string; v: string }[] = [
   { k: "Base", v: Info.home.location },
   { k: "Trained as", v: "Process automation engineer" },
   { k: "Education", v: `${bsc.degree.replace(" Degree", "")} & ${msc.degree.replace(" Degree", "")}, ${bsc.univercity}` },
-  { k: "Path", v: [...Info.experience].reverse().map((e) => e.company.replace(" MMC", "").replace(" Agency", "").replace("Azerbaijan University of Languages", "AUL")).join(" → ") },
+  { k: "Path", v: [...Info.experience].reverse().map((e) => e.company.replace(" MMC", "").replace(" Agency", "").replace("Azerbaijan University of Languages", "AUL AI CENTER")).join(" → ") },
   { k: "Status", v: "Open to freelance & full-time" },
 ];
 

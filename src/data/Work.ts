@@ -8,7 +8,7 @@ import type { WorkEraInfo, WorkItem, WorkShots } from "@/types/work";
 const dir = "/projects/v2/shots";
 /** Pick which captures exist and are worth showing for a slug. */
 /** Freshly captured at 2160 × 1350 (cookie banners and widgets removed); a new name so the image cache can't serve the old file. */
-const HD_SHOTS = new Set(["safaroff", "pdp", "nca", "mcgf", "marsoverseas"]);
+const HD_SHOTS = new Set(["prmph", "safaroff", "pdp", "nca", "mcgf", "marsoverseas"]);
 const shots = (slug: string, ...parts: "d1"[]): WorkShots =>
   Object.fromEntries(parts.map((p) => [p, `${dir}/${slug}-${p === "d1" && HD_SHOTS.has(slug) ? "hd" : p}.webp`])) as WorkShots;
 
@@ -83,6 +83,20 @@ const WorkData: WorkItem[] = [
       { name: "Mülkixan Ələsgərov", role: "Project Manager" },
       { name: "Strategic Development & Planning Dept.", role: "University data" },
     ],
+    milestone: {
+      label: "Official presentation",
+      title: "Presented to the university leadership",
+      text: "The application was officially presented at Azerbaijan University of Languages in the presence of the university's senior management and Rector, Academician Kamal Abdullayev. We demonstrated the product and answered the leadership's questions.",
+      photo: {
+        src: "/personal/ai-advisor-presentation.jpg", w: 844, h: 560,
+        alt: "The ADU AI Advisor team with Rector Kamal Abdullayev and university leadership after the presentation",
+        caption: "After the presentation, with Rector Kamal Abdullayev",
+      },
+      links: [
+        { label: "Instagram · post 1", href: "https://www.instagram.com/p/DhA2zDjgDVs/" },
+        { label: "Instagram · post 2", href: "https://www.instagram.com/p/DhBIBt9ABpH/" },
+      ],
+    },
     links: [
       { label: "App Store", href: "https://apps.apple.com/az/app/adu-ai-advisor/id6801330041" },
       { label: "Google Play", href: "https://play.google.com/store/apps/details?id=com.pashaskerov21steam.aulaiadvisor" },
@@ -247,6 +261,33 @@ const WorkData: WorkItem[] = [
 
   // ───────────── archive: freelance, then Proton ─────────────
   {
+    slug: "prmph",
+    title: "PrMPh",
+    client: "Institute of Philosophy and Sociology, ANAS",
+    tier: "archive",
+    era: "freelance",
+    kind: "Website · 3 languages",
+    role: "Solo",
+    stack: ["Next.js", "TypeScript"],
+    summary: "Official website of the Problems of Modern Philosophy department at the Institute of Philosophy and Sociology of the Azerbaijan National Academy of Sciences: the department's history and research areas, staff, e-resources, news, events, a gallery and contacts, with search, in Azerbaijani, English and Russian. Built it solo.",
+    links: [{ label: "Live", href: "https://www.prmph.org" }],
+    status: "live",
+    shots: shots("prmph", "d1"),
+  },
+  {
+    slug: "paradigma",
+    title: "Paradigma",
+    tier: "archive",
+    era: "freelance",
+    kind: "Website · 3 languages",
+    role: "Solo",
+    stack: ["Next.js", "TypeScript"],
+    summary: "Corporate website of Paradigma Group, a Baku company with over 15 years in exhibition stands, advertising structures, 3D visualisation, decoration, equipment rental and event management: an animated logo intro, a full-screen showcase of stands, an about section, a portfolio and contacts, in Azerbaijani, English and Russian. Built it solo.",
+    links: [{ label: "Live", href: "https://www.paradigma.az" }],
+    status: "live",
+    shots: shots("paradigma", "d1"),
+  },
+  {
     slug: "digitalschool",
     title: "Digital School",
     tier: "archive",
@@ -273,7 +314,7 @@ const WorkData: WorkItem[] = [
     ["mebello", "Mebello", "E-commerce", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://mebello.netlify.app/", ["d1"]],
     ["viona", "Viona", "E-commerce", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://viona-mebel.netlify.app/", ["d1"]],
     ["supertoys", "Supertoys", "E-commerce", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://supertoyss.netlify.app/", ["d1"]],
-    ["inaye", "Inaye", "Charity", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://inaye-xeyriyye.netlify.app/", ["d1"]],
+    // ["inaye", "Inaye", "Charity", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://inaye-xeyriyye.netlify.app/", ["d1"]],
     ["geoenjenerik", "Geo Enjenerik", "Corporate", "Fullstack", ["Laravel", "JavaScript", "SCSS"], "https://www.geoenjenerik.com.tr/", ["d1"]],
     ["toba", "Toba", "E-commerce", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://tobaa.netlify.app/", ["d1"]],
     ["agrowest", "Agrowest", "Corporate", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://agrowest.vercel.app/", ["d1"]],
@@ -282,7 +323,7 @@ const WorkData: WorkItem[] = [
     ["rbe", "RBE Company", "One-page", "Frontend", ["HTML", "SCSS", "JavaScript"], "https://rbecompany.netlify.app/", ["d1"]],
     ["akc", "AKC Conference", "Conference", "Fullstack", ["Laravel", "JavaScript"], "http://conference.akc.az/", ["d1"]],
     // ["sevgile", "Sevgile", "Charity", "Backend", ["Laravel"], "https://sevgiile.az/", ["d1"]],
-    ["amal", "Amal", "Charity", "Backend", ["Laravel"], "https://amal.az/", ["d1"]],
+    // ["amal", "Amal", "Charity", "Backend", ["Laravel"], "https://amal.az/", ["d1"]],
     ["mlimport", "ML Import", "Corporate", "Fullstack", ["Laravel", "JavaScript"], "", ["d1"]],
     ["icx", "ICX ID", "Platform", "Fullstack", ["Laravel", "JavaScript"], "", ["d1"]],
     ["zefer", "Zəfər Conference", "Conference", "Fullstack", ["Laravel", "JavaScript"], "", ["d1"]],

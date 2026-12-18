@@ -70,6 +70,20 @@ export default function Drawer({ w, onClose }: { w: WorkItem | null; onClose: ()
             </p>
           )}
 
+          {w.milestone && (
+            <section className={s.event} data-in aria-label={w.milestone.label}>
+              <p className={s.kicker}>{w.milestone.label}</p>
+              <Shot src={w.milestone.photo.src} alt={w.milestone.photo.alt} w={w.milestone.photo.w} h={w.milestone.photo.h} sizes="(max-width: 760px) 92vw, 640px" on hud={[w.milestone.photo.caption]} />
+              <h4 className={s.eventTitle}>{w.milestone.title}</h4>
+              <p className={s.eventText}>{w.milestone.text}</p>
+              <p className={s.top}>
+                {w.milestone.links.map((l) => (
+                  <a key={l.href} className={s.go} href={l.href} target="_blank" rel="noreferrer">{l.label}<i aria-hidden>↗</i></a>
+                ))}
+              </p>
+            </section>
+          )}
+
           <div className={s.media} data-in>
             {sh.screens && (
               <div className={s.screens}>
