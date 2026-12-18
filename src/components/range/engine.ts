@@ -147,7 +147,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
   const showView = () => { if (gun) gun.points.visible = false; };
   let gun: ReturnType<typeof gunPoints> | null = null;
   let lm: Landmarks | null = null;
-  let top = { muzzleZ: -0.47, boreY: 0.05, topY: 0.08 };
+  let top = { muzzleZ: -0.47, boreY: 0.05, topY: 0.08, frontY: 0.06, eyeY: 0.09 };
 
   // the sights: built per rifle when first chosen, kept
   type Sight = { model: OpticModel; lens?: ReturnType<typeof lens>; glass?: ReturnType<typeof glass> };
@@ -334,6 +334,9 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       if (!place) return;
       speed = 1; battle.warp?.(1);
       arm(place.sniper ? "m24" : setup.weapon);
+      // a fresh body, a full magazine (arm() does nothing when the rifle is the same one)
+      ammo = weapon.mag; reloading = false; reloadT = 0; reloadEmpty = false; roundsOut = 1;
+      if (gun) resetRifle();
       jy = jv = 0; grenades = NADES; dead = false; fell = false; hp = place.hp; px = place.x; pz = place.z; gy = place.y; py = gy + EYE_STAND;
       view.pitch = 0;
     } else {
@@ -462,7 +465,21 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       clearRifle();
       lm = findLandmarks(cloud, weapon.rearSight);
       gun = gunPoints(cloud);
-      top = { muzzleZ: cloud.muzzleZ, boreY: cloud.boreY, topY: cloud.topY };
+      top = { muzzleZ: cloud.muzzleZ, boreY: cloud.boreY, topY: cloud.topY, frontY: cloud.boreY + 0.012, eyeY: cloud.topY };
+      {
+        // for a gun with no sights of its own: the bead (the top of the barrel at the muzzle), and the height the eye
+        // must keep to clear whatever rises between it and the muzzle (a stock's comb, a hammer)
+        const eyeZ0 = 0.04, eyeZ1 = eyeZ0 + 0.3;
+        let fy = -Infinity, ey = -Infinity;
+        for (let i = 0; i < cloud.n; i++) {
+          if (Math.abs(cloud.pos[i * 3] - lm.cx) > 0.014) continue;
+          const y = cloud.pos[i * 3 + 1], z = cloud.pos[i * 3 + 2];
+          if (z < cloud.muzzleZ + 0.08 && y > fy) fy = y;
+          if (z > eyeZ0 && z < eyeZ1 && y > ey) ey = y;
+        }
+        if (Number.isFinite(fy)) top.frontY = fy + 0.002;
+        if (Number.isFinite(ey)) top.eyeY = Math.max(top.topY, ey) + 0.012;
+      }
       gun.u.uPivot.value.copy(lm.pivot);
       flash.position.set(lm.cx, cloud.boreY, cloud.muzzleZ - 0.05);
       rig.add(gun.points);
@@ -575,7 +592,12 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
       p.copy(lm.notch);
       pitch = Math.atan2(lm.notch.y - lm.post.y, lm.notch.z - lm.post.z);
       aim.eye = 0.3; aim.fov = IRON_FOV;
-    } else { p.set(lm.cx, top.topY + 0.02, 0.1); aim.eye = 0.3; aim.fov = VM_FOV; }
+    } else {
+      // no sights found (a handgun, a shotgun): the eye clears the frame and looks along it to the bead at the muzzle
+      p.set(lm.cx, top.eyeY, 0.04);
+      pitch = Math.atan2(p.y - top.frontY, p.z - top.muzzleZ);
+      aim.eye = 0.3; aim.fov = IRON_FOV;
+    }
     POSE.ads.r.set(pitch, 0, 0);
     POSE.ads.p.set(0, 0, -aim.eye).sub(p.applyEuler(POSE.ads.r));
   }
@@ -671,52 +693,80 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     heat = Math.min(1, heat + HEAT_PER_SHOT);
     heatU.uHeat.value = heat;
 
-    const sp = spreadNow(), r = Math.sqrt(Math.random()) * sp, a = Math.random() * Math.PI * 2;
-    dir.set(Math.cos(a) * r, Math.sin(a) * r, -1).normalize().applyQuaternion(cam.quaternion);
-    ray.set(cam.position, dir);
-    ray.far = 400;
-    const hits = ray.intersectObjects([...targets.live(), ...(inBattle() ? battle.live() : []), world.floor, world.berm], false);
-    // cover in the way (a wall or the bench, when crouched behind it) stops the round before whatever it was aimed at
-    const wall = inBattle() ? battle.blockRay(cam.position, dir, hits[0] ? hits[0].distance : 400) : null;
-    const first = wall === null ? hits[0] : undefined;
-    to.copy(first ? first.point : from.copy(cam.position).addScaledVector(dir, wall ?? 200));
-    if (first?.object.userData.target) register(first.object.userData.target as Target, first.object.userData.zone as Zone, first.point);
-    else if (first?.object.userData.enemy) strike(first.object.userData.enemy as Enemy, first.object.userData.zone as Zone, first.point, weapon.power ?? 1);
-    else { if (first) targets.puff(first.point, now); else if (wall !== null) { targets.puff(to, now); glow(to, tc, 0.4, 0.08, 0.6); } streak = 0; }
-    // the spark where it lands: bigger on steel and with distance, so a far hit still shows
-    if (first) {
-      const steel = !!(first.object.userData.target || first.object.userData.enemy), d = first.distance;
-      glow(first.point, 0xffffff, 0.16 + d * 0.008, 0.07, 1);
-      glow(first.point, tc, (steel ? 0.9 : 0.55) + d * 0.03, steel ? 0.18 : 0.12, steel ? 0.9 : 0.55);
-    }
-
-    // tracer from roughly where the muzzle is
+    // a shell throws a spread of pellets; any other round is one. Each pellet has its own line, and its own force:
+    // full up close, thinning with the distance, nothing past its reach
+    const pel = weapon.pellets, count = pel?.n ?? 1;
+    const camDir = cam.getWorldDirection(new THREE.Vector3());
     right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     up.set(0, 1, 0).applyQuaternion(cam.quaternion);
     const a2 = adsT > 0.5;
-    from.copy(cam.position).addScaledVector(right, a2 ? 0 : 0.17).addScaledVector(up, a2 ? -0.09 : -0.13).addScaledVector(cam.getWorldDirection(dir), 0.7);
-    // smoke off the muzzle: a bolt-action's every shot, an automatic's more of them the hotter it gets
-    cam.getWorldDirection(dir);
-    if (weapon.auto === false || Math.random() < 0.1 + heat * 0.4) {
-      tv.copy(from).addScaledVector(dir, 0.5);
-      puffSmoke(tv, dir, heat, 0.6 + heat * 0.8);
-      if (heat > 0.7 && Math.random() < (heat - 0.6) * 0.8) puffSmoke(tv, dir, heat, 0.3); // a hot barrel breathes two
-    }
-    const tr = tracers[tracerNext];
-    tracerNext = (tracerNext + 1) % tracers.length;
-    // not every round is a tracer: one in `every`, the first of a burst always
-    if ((stats.shots - 1) % (weapon.tracer?.every ?? 3) === 0) {
-      dir.copy(to).sub(from);
-      const len = dir.length();
-      if (len > 1) {
-        dir.divideScalar(len);
-        tr.o.copy(from); tr.d.copy(dir); tr.len = len; tr.t = 0; tr.on = true;
-        tr.m.color.setHex(tc);
-        tr.h.material.color.setHex(tc).lerp(whiteC, 0.55);
-        tr.l.quaternion.setFromUnitVectors(yAxis, dir);
-        tr.l.position.copy(from); tr.l.scale.setScalar(0.0001); // placed properly on the next frame
-        tr.l.visible = true;
+    // tracers leave from roughly where the muzzle is
+    from.copy(cam.position).addScaledVector(right, a2 ? 0 : 0.17).addScaledVector(up, a2 ? -0.09 : -0.13).addScaledVector(camDir, 0.7);
+    const lit = (stats.shots - 1) % (weapon.tracer?.every ?? 3) === 0;
+    const foes = new Map<Enemy, { power: number; zone: Zone; at: THREE.Vector3; d: THREE.Vector3 }>();
+    const plates = new Map<Target, { zone: Zone; at: THREE.Vector3; d: THREE.Vector3 }>();
+    let steel = false;
+    for (let k = 0; k < count; k++) {
+      const sp = pel ? pel.cone * (1 - adsT * 0.4) : spreadNow(), r = Math.sqrt(Math.random()) * sp, a = Math.random() * Math.PI * 2;
+      dir.set(Math.cos(a) * r, Math.sin(a) * r, -1).normalize().applyQuaternion(cam.quaternion);
+      ray.set(cam.position, dir);
+      ray.far = pel ? pel.reach : 400;
+      const hits = ray.intersectObjects([...targets.live(), ...(inBattle() ? battle.live() : []), world.floor, world.berm], false);
+      // cover in the way (a wall or the bench, when crouched behind it) stops the round before whatever it was aimed at
+      const wall = inBattle() ? battle.blockRay(cam.position, dir, hits[0] ? hits[0].distance : ray.far) : null;
+      const first = wall === null ? hits[0] : undefined;
+      to.copy(first ? first.point : tv.copy(cam.position).addScaledVector(dir, wall ?? (pel ? pel.reach : 200)));
+      const fall = pel && first ? THREE.MathUtils.lerp(1, pel.min, THREE.MathUtils.clamp((first.distance - pel.full) / (pel.far - pel.full), 0, 1)) : 1;
+      const tgt = first?.object.userData.target as Target | undefined, foe = first?.object.userData.enemy as Enemy | undefined;
+      if (!pel) {
+        if (tgt) register(tgt, first!.object.userData.zone as Zone, first!.point);
+        else if (foe) strike(foe, first!.object.userData.zone as Zone, first!.point, weapon.power ?? 1);
+      } else if (tgt) {
+        steel = true;
+        if (!plates.has(tgt) || first!.object.userData.zone === "head") plates.set(tgt, { zone: first!.object.userData.zone as Zone, at: first!.point.clone(), d: dir.clone() });
+      } else if (foe) {
+        steel = true;
+        const cur = foes.get(foe), z = first!.object.userData.zone as Zone;
+        const pw = (weapon.power ?? 1) * fall;
+        foes.set(foe, { power: (cur?.power ?? 0) + pw, zone: cur?.zone === "head" || z === "head" ? "head" : z, at: cur?.at ?? first!.point.clone(), d: cur?.d ?? dir.clone() });
       }
+      if (!tgt && !foe) {
+        if (first) targets.puff(first.point, now); else if (wall !== null) { targets.puff(to, now); glow(to, tc, 0.4, 0.08, 0.6); }
+        if (!pel) streak = 0;
+      }
+      // the spark where it lands: bigger on steel and with distance, so a far hit still shows
+      if (first && (!pel || k < 4 || tgt || foe)) {
+        const metal = !!(tgt || foe), d = first.distance;
+        glow(first.point, 0xffffff, 0.16 + d * 0.008, 0.07, 1);
+        glow(first.point, tc, (metal ? 0.9 : 0.55) + d * 0.03, metal ? 0.18 : 0.12, metal ? 0.9 : 0.55);
+      }
+      // a pellet's streak: only some of them are lit
+      if (lit && (!pel || k < 3)) {
+        const tr = tracers[tracerNext];
+        tracerNext = (tracerNext + 1) % tracers.length;
+        const tdir = tv.copy(to).sub(from), len = tdir.length();
+        if (len > 1) {
+          tdir.divideScalar(len);
+          tr.o.copy(from); tr.d.copy(tdir); tr.len = len; tr.t = 0; tr.on = true;
+          tr.m.color.setHex(tc);
+          tr.h.material.color.setHex(tc).lerp(whiteC, 0.55);
+          tr.l.quaternion.setFromUnitVectors(yAxis, tdir);
+          tr.l.position.copy(from); tr.l.scale.setScalar(0.0001); // placed properly on the next frame
+          tr.l.visible = true;
+        }
+      }
+    }
+    // the pellets that struck, one hit each: a plate stands or falls, a foe takes all that landed on it
+    if (pel) {
+      for (const [t, h] of plates) { dir.copy(h.d); register(t, h.zone, h.at); }
+      for (const [e, h] of foes) { dir.copy(h.d); strike(e, h.zone, h.at, h.power); }
+      if (!steel) streak = 0;
+    }
+    // smoke off the muzzle: a bolt-action's every shot, an automatic's more of them the hotter it gets
+    if (weapon.auto === false || Math.random() < 0.1 + heat * 0.4) {
+      tv.copy(from).addScaledVector(camDir, 0.5);
+      puffSmoke(tv, camDir, heat, 0.6 + heat * 0.8);
+      if (heat > 0.7 && Math.random() < (heat - 0.6) * 0.8) puffSmoke(tv, camDir, heat, 0.3); // a hot barrel breathes two
     }
 
     // recoil: the muzzle climbs and wanders; the shooter pulls it back down
@@ -870,7 +920,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     }
     if (reloadT >= total) {
       reloading = false;
-      ammo = reloadEmpty ? weapon.mag : weapon.mag + 1;
+      ammo = reloadEmpty || weapon.noChamber ? weapon.mag : weapon.mag + 1;
       u.uMagRot.value = 0; off.set(0, 0, 0); u.uMagVis.value = 1; u.uBolt.value = 0; u.uRelease.value = 0;
       rl.tilt = rl.bolt = rl.dip = 0;
       hud();
@@ -991,7 +1041,8 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
     showBench(!inBattle());
     // an empty arena in either battle: no overhead baffles, booth, marks or plate stands; only the 1-vs-N line keeps its side baffles
     showFurniture(!inBattle(), !inWar());
-    if (inBattle()) { speed = 1; battle.arm?.({ auto: weapon.auto !== false, power: weapon.power ?? 1, rpm: weapon.rpm }); battle.begin(setup.battle, !isInfinite(setup)); }
+    if (inWar() && weapon.id !== "m24") void fetch(weaponById("m24").model).catch(() => {}); // warm the cache: a sniper's rifle is taken up mid-fight
+    if (inBattle()) { speed = 1; battle.arm?.({ auto: weapon.auto !== false, power: weapon.pellets?.aiPower ?? weapon.power ?? 1, rpm: weapon.rpm }); battle.begin(setup.battle, !isInfinite(setup)); }
     // the commander starts above and behind your side, looking down the field
     if (dead) { py = 80; pz = sideZ(0, 120); view.pitch = -0.6; }
     turn.identity(); spin.x = spin.y = 0; idleT = 99; // back in the armory the rifle sits as built
@@ -1356,7 +1407,7 @@ export function createRange(canvas: HTMLCanvasElement, hudEl: HTMLElement, ev: E
         } else mgHeat = Math.max(0, mgHeat - dt * 0.3);
         if (mgJam && mgHeat < 0.35) mgJam = false;
       } else if (mgHeat > 0) mgHeat = Math.max(0, mgHeat - dt * 0.3);
-      if (!mount && firing && phase === "live" && !reloading && ammo > 0 && !dead) {
+      if (!mount && firing && phase === "live" && !reloading && ammo > 0 && !dead && gun) { // (no rifle in hand while a new one loads)
         if (nextShot < now) nextShot = now;
         while (nextShot <= now && ammo > 0) { shoot(); nextShot += interval; if (weapon.auto === false) { firing = false; break; } }
         if (ammo === 0) firing = false;

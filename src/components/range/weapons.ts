@@ -1,6 +1,6 @@
 /** The armory: each rifle's handling, the sights it can carry, and the difficulty of the round. */
 
-export type WeaponId = "ak74" | "m416" | "m249" | "m24";
+export type WeaponId = "ak74" | "m416" | "m249" | "m24" | "magnum";
 export type OpticId = "iron" | "kobra" | "kashtan" | "pso";
 export type ModeId = "easy" | "medium" | "hard";
 /** round length in seconds; 0 is free play (no timer, the score is not kept); -1 is "fun": every plate stands until hit, against the stopwatch */
@@ -42,6 +42,14 @@ export type Weapon = {
   power?: number;
   /** false: one shot per pull (a bolt or semi-automatic); default is full auto while the trigger is held */
   auto?: boolean;
+  /** true: a reload leaves no round in the chamber (a revolver), so the count is exactly `mag` */
+  noChamber?: boolean;
+  /**
+   * a shell: `n` pellets, each on its own line inside a cone of `cone` radians (hip fire); each carries `power`
+   * in full out to `full` m, thinning to `min` × by `far` m, and none flies past `reach` m. `aiPower`: what a
+   * soldier carrying it hits for with its one round
+   */
+  pellets?: { n: number; cone: number; full: number; far: number; min: number; reach: number; aiPower: number };
   /** a scoped rifle: aiming looks through its scope, at this magnification, in place of iron sights */
   scope?: { zoom: number; /** names of the model's meshes that make up its scope (a regular expression) */ meshes: string };
   /** this rifle's recorded sounds (over the shared ones) */
@@ -175,6 +183,29 @@ export const WEAPONS: Weapon[] = [
       url: "https://sketchfab.com/3d-models/m24-sniper-rifle-custom-scope-84b72eaf37a54ecb945017e3955455a0",
       license: "CC BY 4.0",
     },
+  },
+  {
+    id: "magnum",
+    power: 50, // one round kills, anywhere on a soldier (as the M24)
+    name: "Magnum",
+    kind: "Revolver",
+    caliber: ".357 Magnum",
+    rpm: 150,
+    // six in the cylinder, none left in the chamber after a reload
+    mag: 6,
+    noChamber: true,
+    reload: 3.2,
+    reloadEmpty: 3.2,
+    length: 0.3,
+    magFit: "straight",
+    model: "/playground/models/357_magnum_revolver.glb",
+    // single action pace: one shot per pull, a sharp kick up, light and quick to the eye
+    auto: false,
+    recoil: { up: 0.016, side: 0.003, drift: 0 },
+    handling: 0.6,
+    voice: { body: 1700, crack: 0.7, thump: 105, decay: 0.26, tail: 0.2, mech: 1100 },
+    spread: 0.012,
+    tracer: { color: 0xffa040, every: 1 },
   },
 ];
 
